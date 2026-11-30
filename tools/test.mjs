@@ -4143,6 +4143,48 @@ console.log('Cyberspace v2 / errands of the reserve');
     assert.deepEqual(a.corpses[0], { x: 5 + r.x, y: 5 + r.y, enemy: 'scavenger' });
     assert.equal(rb.roamBattleFor({ save: { location: 'nowhere' } }, [], [], {}), null);
   });
+  // roam battle stall (BALANCE-pacing.md): the cut used to leave foes / heroes behind a wall or in a pocket cut off by the
+  // region border — 12-14% of lvl 4-6 roam battles ended by the round limit. Now every start is walkable from the leader.
+  const { distanceField: dfield, DIRS8: D8, blocksMove: bm, T_WATER: TW, T_HAZARD: TH } = await import('../game/src/rules/grid.js');
+  const roamEncs = Object.entries(GAME_DATA.ENCOUNTERS).filter(([k, e]) => e.places?.length && e.level >= 4 && e.level <= 6 && e.enemies?.length && rm.roamMapFor(e.places[0]));
+  const roamCut = (en, rng, size = 3) => { // as the free-map provider (scenes/roam.js cut): party on a free cell, foes toward the nearest exit
+    const m = rm.roamMapFor(en.places[0]); const g = pm({ grid: m.grid });
+    const ok = (x, y) => x > 0 && y > 0 && x < g.w - 1 && y < g.h - 1 && !bm(g.tiles[y * g.w + x]) && g.tiles[y * g.w + x] !== TW && g.tiles[y * g.w + x] !== TH;
+    let ld; for (let i = 0; i < 500 && !ld; i++) { const x = rng.int(1, g.w - 2), y = rng.int(1, g.h - 2); if (ok(x, y)) ld = [x, y]; }
+    const party = ROAM.group.spread.slice(0, size).map(([dx, dy]) => [ld[0] + dx, ld[1] + dy]);
+    const ex = m.objects.filter((o) => o.type === 'exit').map((o) => [o.x, o.y]).sort((a, b) => Math.hypot(a[0] - ld[0], a[1] - ld[1]) - Math.hypot(b[0] - ld[0], b[1] - ld[1]))[0];
+    const dir = ex ? Math.atan2(ex[1] - ld[1], ex[0] - ld[0]) : 0;
+    const f = [Math.round(ld[0] + Math.cos(dir) * ROAM.battle.foeGap), Math.round(ld[1] + Math.sin(dir) * ROAM.battle.foeGap)];
+    return rb.roamBattleMap(m, m.objects, { party, foes: en.enemies.map(() => f), id: en.places[0] });
+  };
+  test('roam battle cut: every start is walkable from the party leader (no pockets behind walls / the cut border)', () => {
+    const rng = createRng(77); let n = 0;
+    for (let i = 0; i < 400; i++) {
+      const [, en] = roamEncs[rng.int(0, roamEncs.length - 1)]; const def = roamCut(en, rng); const g = pm(def);
+      const [l] = g.starts.P; const d = dfield(g, [l]);
+      const near = (s) => d[s.y * g.w + s.x] >= 0 || D8.some(([dx, dy]) => d[(s.y + dy) * g.w + s.x + dx] >= 0 && s.x + dx >= 0 && s.x + dx < g.w && s.y + dy >= 0 && s.y + dy < g.h);
+      for (const s of [...g.starts.P, ...g.starts.E, ...g.starts.A]) { assert.ok(near(s), `${def.id} start ${s.x},${s.y} cut off`); n++; }
+    }
+    assert.ok(n > 1000);
+  });
+  const { CLASSES: CL, CLASS_ORDER: CO } = await import('../game/src/data/classes/index.js');
+  const { STARTER_KITS: SK } = await import('../game/src/data/items/shops.js');
+  const { ENEMIES_V3: EV3 } = await import('../game/src/data/enemies-v3.js');
+  test('roam battles lvl 4-6 do not stall to the round limit (≤ ~1%)', () => {
+    const data = { ...GAME_DATA, ENEMIES: { ...EV3, ...GAME_DATA.ENEMIES } };
+    const races = Object.values(GAME_DATA.RACES).filter((r) => r.playable);
+    const hero = (rng, level) => { const cid = rng.pick(CO); const cls = CL[cid]; const path = rng.pick(cls.paths).id; const k = SK[`${cid}:${path}`] || SK[cid];
+      for (let t = 0; t < 20; t++) { try { return buildCreature({ race: rng.pick(races), cls, level, path, data, equipment: { weapon: k.weapon, armor: k.armor, offhand: null, mods: [] }, inventory: { medkit: 2 }, asi: 'auto' }); } catch { /* race not allowed */ } }
+      return null; };
+    const rng = createRng(2026); const N = 200; let stalls = 0;
+    for (let i = 0; i < N; i++) {
+      const [, en] = roamEncs[rng.int(0, roamEncs.length - 1)];
+      const heroes = [0, 1, 2].map(() => hero(rng, en.level)).filter(Boolean);
+      const r = simulateBattle({ map: roamCut(en, rng), heroes, enemies: en.enemies, data, seed: rng.int(1, 1e9), maxRounds: 30 });
+      if (r.winner === 'draw') stalls++;
+    }
+    assert.ok(stalls <= 3, `${stalls}/${N} roam battles hit the round limit`);
+  });
   test('fast travel: hubs only, rides save days, cost and kind', () => {
     assert.ok(tr.isTransitHub(LOCS['alpha-harmony']));
     const s = { visited: ['alpha-harmony', 'b'] };
@@ -7310,6 +7352,17 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     const s = mk('technikums'); s.hero.level = 2;
     assert.equal(st.battleThreat(s, 'v4-mutr-patrol').tier, 'deadly');
     assert.notEqual(st.battleThreat(s, 'w-harmony-riot').tier, 'deadly');
+  });
+}
+{
+  const ds = await import('../game/src/world/dossier.js');
+  const { t: tt } = await import('../game/src/data/text/index.js');
+  test('wave6 dossier: echo-freed shows the w6.dossier.fyokla line (+1), like the ledger', () => {
+    const rows = ds.dossierRows({ flags: { 'echo-freed': true }, party: [], hero: { items: {} } });
+    const r = rows.find((x) => x.text === 'w6.dossier.fyokla');
+    assert.ok(r && r.pts === 1);
+    assert.notEqual(tt('w6.dossier.fyokla'), 'w6.dossier.fyokla');
+    assert.ok(!ds.dossierRows({ flags: {}, party: [] }).some((x) => x.text === 'w6.dossier.fyokla'));
   });
 }
 {

@@ -140,8 +140,8 @@ export function fitLabel(ctx, s, width, font = FONT_B, maxLines = 1, minPx = MIN
   }
   const f = sized(font, minPx);
   if (maxLines > 1) {
-    const ls = wrap(ctx, s, width, f).slice(0, maxLines);
-    ls[maxLines - 1] = fit(ctx, ls[maxLines - 1] + (wrap(ctx, s, width, f).length > maxLines ? '…' : ''), width, f);
+    const all = wrap(ctx, s, width, f), ls = all.slice(0, maxLines), k = ls.length - 1; // one long word → one line (was «undefined»)
+    ls[k] = fit(ctx, ls[k] + (all.length > maxLines ? '…' : ''), width, f);
     return { lines: ls, font: f, px: minPx, cut: true };
   }
   return { lines: [fit(ctx, s, width, f)], font: f, px: minPx, cut: true };

@@ -31,6 +31,8 @@ export const DOSSIER = [
   { id: 'w5-choir', flag: 'storm-diverted', pts: 1, text: 'w5.dossier.choir' },
   // content-wave6.md R2: «Книга выплат» — гроссбух Генерала дошёл до Кремля или до эфира
   { id: 'w6-ledger', any: ['ledger-leaked', 'ledger-delivered'], pts: 1, text: 'w6.dossier.ledger' },
+  // content-wave6.md R3: душа Фёклы вытащена в терминал партии (c14 echo-freed) — живое показание против Судьи
+  { id: 'w6-echo', flag: 'echo-freed', pts: 1, text: 'w6.dossier.fyokla' },
 ];
 // §5 напарники-свидетели: в отряде и лояльность ≥ minLoy → +pts
 export const DOSSIER_WITNESSES = [

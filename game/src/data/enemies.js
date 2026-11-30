@@ -767,9 +767,9 @@ export const ENCOUNTERS = {
     enemies: ['pirate', 'pirate-gunner', 'pirate', 'pirate'] },
   'w-villages-jesters': { id: 'w-villages-jesters', name: 'Селения: кринж-разведка', level: 1, power: 2.9,
     enemies: ['cringe-jester', 'cringe-jester', 'cringe-warrior', 'cringe-jester'] },
-  'w-villages-beacon': { id: 'w-villages-beacon', name: 'Кринж-маяк', level: 2, power: 2.8,
+  'w-villages-beacon': { id: 'w-villages-beacon', name: 'Кринж-маяк', level: 2, power: { p: 2.8, hp: 0.1, dmg: 7.5 },
     enemies: ['cringe-beacon', 'cringe-warrior', 'cringe-jester', 'cringe-jester', 'cringe-jester', 'cringe-jester'] },
-  'w-villages-hatch': { id: 'w-villages-hatch', name: 'Люк под дачей: гнездо', level: 2, power: [2.74, 2.75], map: 'hatch-1',
+  'w-villages-hatch': { id: 'w-villages-hatch', name: 'Люк под дачей: гнездо', level: 2, power: [{ p: 2.74, hp: 0.35, dmg: 4.8 }, { p: 2.75, hp: 0.35, dmg: 4.8 }], map: 'hatch-1',
     enemies: ['crawler', 'crawler', 'junk-mech', 'crawler'] },
   'w-agro-burning-field': { id: 'w-agro-burning-field', name: 'Горящие поля: зачистка', level: 2, power: 1.5, map: 'burning-field-1',
     enemies: ['cleaner', 'cleaner', 'cleaner', 'cleaner', 'cleaner', 'cleaner'] },
@@ -805,15 +805,21 @@ export const ENCOUNTERS = {
 // `ENCOUNTERS['w-*'].power` — множитель силы врагов боя (1 = как в ENEMIES). Нужен, чтобы подогнать бой под уровень партии
 // без толпы из 15 слабаков: ЗДР и МРЛ ×p, атака +round(3(p−1)), урон оружия +round(2(p−1)) (через характеристику оружия),
 // КБ +round(2(p−1)), опыт ×p. Производные враги получают id `base^p` и регистрируются в ENEMIES при загрузке модуля.
+// p может быть объектом { p, hp, dmg } (pacing, docs/BALANCE-pacing.md): ЗДР/МРЛ ×(1+hp(p−1)), урон +round(dmg(p−1)) —
+// ЗДР меняется на урон для длинных боёв; без полей — как число (hp 1, dmg 2).
 export function scaledEnemy(id, p) {
+  const o = p && typeof p === 'object' ? p : null;
+  if (o) p = o.p;
   if (!p || p === 1) return id;
-  const nid = `${id}^${p}`;
+  const hs = o?.hp ?? 1, ds = o?.dmg ?? 2;
+  const nid = `${id}^${p}${o ? `~${hs}.${ds}` : ''}`;
   if (ENEMIES[nid]) return nid;
   const e = ENEMIES[id];
-  const d = Math.round(2 * (p - 1)), a = Math.round(3 * (p - 1)), k = Math.round(2 * (p - 1));
+  const hpK = Math.max(0.2, 1 + hs * (p - 1));
+  const d = Math.round(ds * (p - 1)), a = Math.round(3 * (p - 1)), k = Math.round(2 * (p - 1));
   const def = {
     ...e, id: nid,
-    hp: Math.round(e.hp * p), mrl: Math.round((e.mrl || 0) * p), kb: e.kb + k, xp: Math.round((e.xp || 0) * p),
+    hp: Math.max(1, Math.round(e.hp * hpK)), mrl: Math.round((e.mrl || 0) * hpK), kb: e.kb + k, xp: Math.round((e.xp || 0) * p),
     stats: { ...e.stats },
   };
   if (e.weapon) {

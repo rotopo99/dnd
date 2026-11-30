@@ -3,7 +3,7 @@
 // units start on their current cells. After a win the scene puts the party back on the cells they ended on and leaves
 // the corpses on the map. No DOM. The active free map registers a provider here; world-battle.js asks it for the map.
 import { ROAM } from '../data/world/roam.js';
-import { parseMap, blocksMove, T_WATER, T_HAZARD } from '../rules/grid.js';
+import { parseMap, blocksMove, distanceField, T_WATER, T_HAZARD } from '../rules/grid.js';
 
 let active = null; // { locId, cut(game, enemies, allies, o) → { map, after } }
 
@@ -60,12 +60,15 @@ export function cutMapDef(map, objects, r, { id = 'roam', name = '' } = {}) {
 
 /**
  * Start cells: each wanted cell (absolute) → the nearest free passable cell of the cut (BFS), no two units on one cell.
+ * reach (Int16Array of the cut, -1 = cell not walkable from the party) — only walkable cells count, so the cut never
+ * leaves a unit behind a wall / in a pocket cut off by the region border (the battle would stall to the round limit).
  * → [[x, y]…] in cut coordinates.
  */
-export function placeStarts(def, wanted, taken = new Set()) {
+export function placeStarts(def, wanted, taken = new Set(), reach = null) {
   const g = parseMap(def);
   const r = def.roam.region;
-  const free = (x, y) => x >= 0 && y >= 0 && x < g.w && y < g.h && !blocksMove(g.tiles[y * g.w + x]) && g.tiles[y * g.w + x] !== T_WATER && g.tiles[y * g.w + x] !== T_HAZARD && !taken.has(`${x},${y}`);
+  const free = (x, y) => x >= 0 && y >= 0 && x < g.w && y < g.h && !blocksMove(g.tiles[y * g.w + x]) && g.tiles[y * g.w + x] !== T_WATER && g.tiles[y * g.w + x] !== T_HAZARD && !taken.has(`${x},${y}`)
+    && (!reach || reach[y * g.w + x] >= 0);
   const out = [];
   for (const [ax, ay] of wanted) {
     const sx = Math.max(0, Math.min(g.w - 1, ax - r.x)), sy = Math.max(0, Math.min(g.h - 1, ay - r.y));
@@ -116,6 +119,28 @@ export function fitRegion(region, W, H, party = []) {
 }
 
 /**
+ * Cells of the cut walkable from the leader's cell (distanceField: walls, cover, barrels, height steps > 1). A pocket
+ * with fewer start cells than units (the leader boxed in by the region border) → the biggest walkable area of the cut
+ * (the party steps out of the pocket for the battle). → Int16Array (-1 = not walkable from there) or null.
+ */
+function walkable(def, [x, y], n) {
+  const g = parseMap(def);
+  const startable = (i) => !blocksMove(g.tiles[i]) && g.tiles[i] !== T_WATER && g.tiles[i] !== T_HAZARD;
+  const area = (d) => { let k = 0; for (let i = 0; i < d.length; i++) if (d[i] >= 0 && startable(i)) k++; return k; };
+  let best = distanceField(g, [{ x, y }]), room = area(best);
+  if (room >= n) return best;
+  const seen = new Uint8Array(g.w * g.h);
+  for (let i = 0; i < seen.length; i++) {
+    if (seen[i] || !startable(i)) continue;
+    const d = distanceField(g, [{ x: i % g.w, y: (i / g.w) | 0 }]);
+    for (let j = 0; j < d.length; j++) if (d[j] >= 0) seen[j] = 1;
+    const k = area(d);
+    if (k > room) { best = d; room = k; }
+  }
+  return room >= n ? best : null;
+}
+
+/**
  * Build the whole battle map: region around party + foes, def with explicit starts.
  * party / foes / allies — absolute cells. → def (def.roam.region for the way back).
  */
@@ -125,9 +150,11 @@ export function roamBattleMap(map, objects, { party, foes, allies = [], id, name
   const r = region ? fitRegion(region, W, H, party) : cutRegion(W, H, [...party, ...foes], ROAM.battle.cut, party);
   const def = cutMapDef(map, objects, r, { id, name });
   const taken = new Set();
-  const P = placeStarts(def, party, taken);
-  const A = placeStarts(def, allies.length ? allies : party.slice(0, 1), taken);
-  const E = placeStarts(def, foes, taken);
+  const [lead] = placeStarts(def, party.slice(0, 1), new Set());
+  const reach = walkable(def, lead, party.length + allies.length + foes.length);
+  const P = placeStarts(def, party, taken, reach);
+  const A = placeStarts(def, allies.length ? allies : party.slice(0, 1), taken, reach);
+  const E = placeStarts(def, foes, taken, reach);
   def.starts = { P, E, A };
   return def;
 }

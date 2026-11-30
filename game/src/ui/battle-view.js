@@ -5,7 +5,7 @@ import { drawUnitPortrait } from './portrait-of.js';
 import { TILE, drawSprite, drawTeamMarker, heroSpriteIds, enemySpriteIds, tileSpriteIds, idleFrame } from '../assets/sprites.js';
 import { abilityRange, unitView, movePath, statusFactor, isStatusImmune } from '../rules/combat.js';
 import { drawSurfaces, drawBarrels, surfaceHover } from './surface-view.js';
-import { C, FONT, FONT_B, FONT_L, LINE, text, textBlock, wrap, fit, panel, button, bar, clear, TMP_COLOR, sheen, hoverAmount } from './draw.js';
+import { C, FONT, FONT_B, FONT_L, LINE, text, textBlock, wrap, fit, fitLabel, panel, button, bar, clear, TMP_COLOR, sheen, hoverAmount } from './draw.js';
 import { teamColor } from './battle-log.js';
 import { ITEMS } from '../data/index.js';
 import { beginClip, endClip, drawScrollbar, SCROLLBAR_W } from './scroll.js';
@@ -82,12 +82,29 @@ layoutBattle.buttons = (S) => {
     // many abilities: two rows — abilities on top (min 108 px each), the rest (base actions, overflow abilities, items…) below
     // at the width of their label, squeezed evenly when the row is too long (short labels are not clipped by wide neighbours)
     const h = 48;
-    const per1 = Math.max(1, Math.min(nAb, Math.floor((L.bar.w + gap) / (108 + gap))));
+    const per1 = Math.max(1, Math.min(nAb, Math.floor((L.bar.w + gap) / (100 + gap))));
     const w1 = Math.min(180, Math.floor((L.bar.w - gap * (per1 - 1)) / per1));
     const abs = S.buttons.filter((b) => !FIXED[b.id]);
     const top1 = abs.filter((b) => b.a).slice(0, per1);
     const row2 = S.buttons.filter((b) => !top1.includes(b));
-    const nat = row2.map((b) => Math.max(80, Math.min(FIXED[b.id] || 150, Math.round(String(b.label).length * 8.4) + 22)));
+    // base actions (Атака, Предметы, Навык, Рывок, Отход…) are compact here: label only at 13 px (the sub line — «бонусное»,
+    // «3 шт» — moves to the hover card), their width by the label; the overflow abilities share what is left
+    const pad = (b) => 12 + (b.key ? 14 : 0);
+    const base = (b) => Math.max(50, Math.round(String(b.label).length * 8) + pad(b));
+    // the floor: the longest word at 11 px (button() wraps «Конец хода» into two lines)
+    const baseMin = (b) => Math.max(44, Math.round(Math.max(...String(b.label).split(' ').map((x) => x.length)) * 6.8) + pad(b));
+    const nAb2 = row2.filter((b) => b.a).length, gaps = gap * (row2.length - 1);
+    const sumOf = (f) => row2.reduce((q, b) => q + (b.a ? 0 : f(b)), 0);
+    const AB_MIN = 72; // two lines of 10–12 px under the corner marks
+    let kb = 1; // base buttons: 1 = natural, 0 = floor
+    if (nAb2 && sumOf(base) + gaps + AB_MIN * nAb2 > L.bar.w) {
+      const span = sumOf(base) - sumOf(baseMin);
+      kb = span > 0 ? Math.max(0, Math.min(1, (L.bar.w - gaps - AB_MIN * nAb2 - sumOf(baseMin)) / span)) : 0;
+    }
+    const bw = (b) => Math.floor(baseMin(b) + (base(b) - baseMin(b)) * kb);
+    const abW = nAb2 ? Math.min(150, Math.floor((L.bar.w - gaps - sumOf(bw)) / nAb2)) : 0;
+    const nat = row2.map((b) => (b.a ? Math.max(56, abW) : bw(b)));
+    for (const b of S.buttons) b.compact = !b.a && row2.includes(b);
     const sum = nat.reduce((q, v) => q + v, 0) + gap * (row2.length - 1);
     const k = sum > L.bar.w ? (L.bar.w - gap * (row2.length - 1)) / (sum - gap * (row2.length - 1)) : 1;
     let xa = L.bar.x;
@@ -101,6 +118,7 @@ layoutBattle.buttons = (S) => {
   }
   let x = L.bar.x;
   for (const b of S.buttons) {
+    b.compact = false;
     const w = FIXED[b.id] || aw;
     Object.assign(b, { x, y: L.bar.y, w, h: L.bar.h });
     x += w + gap;
@@ -110,16 +128,17 @@ layoutBattle.buttons = (S) => {
   layoutQuick(S);
 };
 
+const QSLOT = 62; // quick slot pitch (the slot is 4 px narrower)
 /** v7 quick slots (1–6) + «Порыться»: right part of the log row; the log gets narrower. */
 function layoutQuick(S) {
   const list = S.quickBtns || [];
   if (!list.length) return;
   const L = S.L;
   const slots = list.filter((b) => b.id !== 'rummage');
-  const w = slots.length * 50 + 4;
+  const w = slots.length * QSLOT + 4;
   const x0 = L.log.x + L.log.w - Math.max(w, 160);
   L.log = { ...L.log, w: Math.max(200, x0 - L.log.x - 8) };
-  slots.forEach((b, i) => Object.assign(b, { x: x0 + i * 50, y: L.log.y, w: 46, h: 44 }));
+  slots.forEach((b, i) => Object.assign(b, { x: x0 + i * QSLOT, y: L.log.y, w: QSLOT - 4, h: 44 }));
   const r = list.find((b) => b.id === 'rummage');
   if (r) Object.assign(r, { x: x0, y: L.log.y + 48, w: Math.max(150, w - 4), h: Math.min(40, Math.max(24, L.log.h - 48)) });
 }
@@ -563,9 +582,10 @@ function drawTopBar(ctx, S) {
 }
 
 const AB_FONT = 'bold 14px monospace';
+const COMPACT_FONT = 'bold 13px monospace'; // base actions in the lower row of the two-row bar
 function drawActionBar(ctx, S) {
   for (const btn of S.buttons) {
-    if (!btn.a) { button(ctx, btn, S.hover.button === btn); continue; }
+    if (!btn.a) { button(ctx, btn.compact ? { ...btn, sub: null, font: COMPACT_FONT } : btn, S.hover.button === btn); continue; }
     // ability: name in up to 2 lines + cost line
     const hover = S.hover.button === btn;
     const fill = btn.selected ? C.i : hover && !btn.disabled ? C['3'] : C['2'];
@@ -575,17 +595,20 @@ function drawActionBar(ctx, S) {
     const lines = wrap(ctx, btn.label, btn.w - 12, AB_FONT);
     const cx = btn.x + btn.w / 2;
     if (btn.h < 56) {
-      const sm = 'bold 12px monospace';
-      const l2 = wrap(ctx, btn.label, btn.w - 20, sm);
-      if (l2.length === 1) text(ctx, l2[0], cx, btn.y + 10, col, sm, 'center');
-      else { text(ctx, fit(ctx, l2[0], btn.w - 20, sm), cx, btn.y + 4, col, sm, 'center'); text(ctx, fit(ctx, l2.slice(1).join(' '), btn.w - 20, sm), cx, btn.y + 17, col, sm, 'center'); }
+      // two-row bar: up to 2 lines, 12 → 10 px before an ellipsis (the full name is in the hover card)
+      const f1 = fitLabel(ctx, btn.label, btn.w - 20, 'bold 12px monospace', 1, 11);
+      if (!f1.cut) text(ctx, f1.lines[0], cx, btn.y + 10, col, f1.font, 'center');
+      else { // two lines under the key / «Б» corner marks use the full width
+        const f = fitLabel(ctx, btn.label, btn.w - 8, 'bold 12px monospace', 2, 10);
+        f.lines.forEach((l, i) => text(ctx, l, cx, btn.y + 11 + i * (f.px + 1), col, f.font, 'center'));
+      }
     }
     else if (lines.length === 1) text(ctx, lines[0], cx, btn.y + 18, col, AB_FONT, 'center');
     else {
       text(ctx, fit(ctx, lines[0], btn.w - 12, AB_FONT), cx, btn.y + 12, col, AB_FONT, 'center');
       text(ctx, fit(ctx, lines.slice(1).join(' '), btn.w - 12, AB_FONT), cx, btn.y + 27, col, AB_FONT, 'center');
     }
-    text(ctx, fit(ctx, btn.sub, btn.w - 8, '12px monospace'), cx, btn.y + btn.h - 15, btn.disabled ? C['3'] : btn.a.cost ? C.b : C['4'], '12px monospace', 'center');
+    text(ctx, fit(ctx, btn.sub, btn.w - 8, '12px monospace'), cx, btn.y + btn.h - (btn.h < 56 ? 14 : 15), btn.disabled ? C['3'] : btn.a.cost ? C.b : C['4'], '12px monospace', 'center');
     if (btn.key) text(ctx, btn.key, btn.x + 4, btn.y + 2, btn.disabled ? C['3'] : C.a, '12px monospace');
     if (btn.a.action === 'bonus') text(ctx, t('battle.bonusTag'), btn.x + btn.w - 4, btn.y + 2, btn.disabled ? C['3'] : C.j, '12px monospace', 'right');
   }
@@ -603,8 +626,9 @@ function drawQuickBar(ctx, S) {
     text(ctx, btn.key, btn.x + 3, btn.y + 1, btn.disabled ? C['3'] : C.a, '12px monospace');
     if (!btn.quick) continue;
     const it = items[btn.quick];
-    const short = fit(ctx, it.name, btn.w - 6, 'bold 11px monospace');
-    text(ctx, short, btn.x + btn.w / 2, btn.y + 15, btn.disabled ? C['3'] : C['5'], 'bold 11px monospace', 'center');
+    // the first word of the name («Бинт», «Аптечка», «Энергетик»), 11 → 9 px; the full name is in the item tip
+    const f = fitLabel(ctx, it.name.split(/\s+/)[0], btn.w - 6, 'bold 11px monospace', 1, 9);
+    text(ctx, f.lines[0], btn.x + btn.w / 2, btn.y + 15, btn.disabled ? C['3'] : C['5'], f.font, 'center');
     text(ctx, `×${btn.n}`, btn.x + btn.w - 3, btn.y + btn.h - 14, C.b, '12px monospace', 'right');
     hotspot(btn.x, btn.y, btn.w, btn.h, () => itemTip(it, { have: btn.n }));
   }
@@ -763,6 +787,7 @@ function abilityCard(ctx, S, btn, x, y, w) {
     const wpn = hero.weapon;
     y = textBlock(ctx, `${wpn.name}: ${wpn.dice} ${t(`dmg.${wpn.dmgType}`)}, ${t('battle.range')} ${wpn.range || 1}`, x, y, w, C['4'], FONT, LINE, 3);
   }
+  else if (btn.sub && !btn.quick) { text(ctx, fit(ctx, btn.sub, w, FONT), x, y, C['4'], FONT); y += LINE; } // compact lower-row buttons drop it
   if (btn.reason) y = textBlock(ctx, btn.reason, x, y + 4, w, C.c, FONT_B, LINE, 2);
   return y;
 }
