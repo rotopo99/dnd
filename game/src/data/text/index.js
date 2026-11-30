@@ -259,6 +259,7 @@ const ru = {
   'bg.skills': 'Навыки: {list}', 'bg.adv': 'Преимущество ({skill}): {when}', 'bg.rep': 'репутация {list}',
   'bg.credits': '{n} кр.', 'bg.start': 'Старт: {list}', 'bg.topic': 'Тема: {text}', 'bg.drawback': 'Недостаток: {text}',
   'create.anyStatPick': 'Человек: +1 к характеристике',
+  'create.anyStatHelp': 'Бонус +1 к выбранной характеристике на всю игру. «По умолчанию» — к основной характеристике класса (колдовской или оружейной).',
   'create.anyDefault': 'по умолчанию (основная класса)',
   'create.slot.race': 'Расовый талант',
   'create.slot.job': 'Род деятельности',

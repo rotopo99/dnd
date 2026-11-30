@@ -166,6 +166,20 @@ export function createWorldMapScene() {
     if (l?.px) { S.cam.x = l.px.x; S.cam.y = l.px.y; clampCam(); }
   }
 
+  /** First view on big screens: frame all known nodes (not only the hero), so 1920x1080 is not left mostly empty. Zoom never drops below the base. */
+  function initialFrame(sv) {
+    if (S.area.w < 1500) return;
+    const pts = sv.discovered.map((id) => LOCATIONS[id]).filter((l) => l?.px && !l.parent).map((l) => l.px);
+    if (pts.length < 2) return;
+    const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
+    const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+    const mx = 170, my = 120; // screen margins for labels
+    const zFit = Math.min((S.area.w - 2 * mx) / Math.max(40, x1 - x0), (S.area.h - 2 * my) / Math.max(40, y1 - y0));
+    const base = S.cam.z, cap = base * Math.min(2, S.area.w / 1100);
+    S.cam.z = Math.max(base, Math.min(cap, zFit));
+    S.cam.x = (x0 + x1) / 2; S.cam.y = (y0 + y1) / 2;
+    clampCam();
+  }
   /** Screen position of a node (districts on a ring around the parent). */
   function nodePos(id) {
     const l = LOCATIONS[id];
@@ -233,7 +247,7 @@ export function createWorldMapScene() {
     const kids = MAP_NODES.filter((id) => LOCATIONS[id].parent === hub && sv.discovered.includes(id));
     kids.forEach((id, i) => { S.ringOf[id] = { i, n: kids.length }; });
     S.ringHub = kids.length ? hub : null;
-    if (!S.cam) { S.cam = { x: 0, y: 0, z: Math.max(fitZoom(), Math.min(2.2, fitZoom() * 2.4)) }; centerOn(sv.location); } else clampCam();
+    if (!S.cam) { S.cam = { x: 0, y: 0, z: Math.max(fitZoom(), Math.min(2.2, fitZoom() * 2.4)) }; centerOn(sv.location); initialFrame(sv); } else clampCam();
   }
 
   function log(segText, color = '4') {
@@ -471,6 +485,32 @@ export function createWorldMapScene() {
   }
 
   /** Fog: dark veil with clear circles around discovered nodes (visited — wider). */
+  /** Night travel look (STYLE: night = `1` / dark blue `g` wash, stars `5`/`h`, a small moon): fades in with the N toggle. */
+  function drawNight(ctx, game) {
+    const on = !!(S.travel ? S.travel.night : S.night);
+    const target = on ? 1 : 0;
+    S.nightK = (S.nightK ?? target) + (target - (S.nightK ?? target)) * 0.12;
+    const k = S.nightK;
+    if (k < 0.02) return;
+    const a = S.area;
+    ctx.save();
+    ctx.globalAlpha = 0.34 * k; ctx.fillStyle = C.g; ctx.fillRect(a.x, a.y, a.w, a.h);
+    ctx.globalAlpha = 0.18 * k; ctx.fillStyle = C['0']; ctx.fillRect(a.x, a.y, a.w, a.h);
+    // stars: fixed positions (hash), a slow twinkle
+    for (let i = 0; i < 70; i++) {
+      const hx = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296, hy = (Math.imul(i + 7, 40503) >>> 0) / 4294967296;
+      const tw = 0.5 + 0.5 * Math.sin(S.time * 1.5 + i * 1.7);
+      ctx.globalAlpha = k * (0.25 + 0.5 * tw);
+      ctx.fillStyle = i % 5 === 0 ? C.h : C['5'];
+      ctx.fillRect(Math.floor(a.x + hx * a.w), Math.floor(a.y + hy * a.h * 0.8), i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
+    }
+    // moon: a pixel crescent in the corner of the map
+    const mx = a.x + a.w - 56, my = a.y + 44;
+    ctx.beginPath(); ctx.rect(a.x, a.y, a.w, a.h); ctx.arc(mx + 6, my - 3, 12, 0, Math.PI * 2); ctx.clip('evenodd'); // everything but the second disc
+    ctx.globalAlpha = 0.85 * k; ctx.fillStyle = C['5']; ctx.beginPath(); ctx.arc(mx, my, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   function drawFog(ctx, sv) {
     const { x, y, w, h } = S.area;
     const fc = S.fogCanvas || (S.fogCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas'));
@@ -920,6 +960,7 @@ export function createWorldMapScene() {
       const sv = save(game);
       clear(ctx, W, H);
       drawBackground(ctx);
+      drawNight(ctx, game);
       drawFog(ctx, sv);
       let path = null;
       if (S.travel) path = S.travel.hops.slice(S.travel.i);

@@ -1,7 +1,7 @@
 // Vector map marks (replace emoji/font glyphs on the world map): flat shapes in one colour, ~12px box, centred at cx, cy.
 // Used by world-map node marks (consequences) and clash markers. drawMapGlyph(ctx, ch, cx, cy, col, r = 6) -> true if drawn.
 
-const NAMES = { '★': 'star', '⚔': 'swords', '⚓': 'anchor', '⚐': 'flag', '🗝': 'key', '⛔': 'ban', '⚠': 'warn' };
+const NAMES = { '★': 'star', '⚔': 'swords', '⚓': 'anchor', '⚐': 'flag', '🗝': 'key', '⛔': 'ban', '⚠': 'warn', '✚': 'cross', '✕': 'x', '⚑': 'banner' };
 
 export function hasMapGlyph(ch) { return !!NAMES[ch]; }
 
@@ -49,6 +49,21 @@ const SHAPES = {
     g.beginPath(); g.arc(-r * 0.45, -r * 0.45, r * 0.4, 0, Math.PI * 2); g.stroke();
     g.beginPath(); g.moveTo(-r * 0.2, -r * 0.2); g.lineTo(r * 0.85, r * 0.85); g.stroke();
     g.fillRect(r * 0.3, r * 0.5, 2, r * 0.45 + 1); g.fillRect(r * 0.6, r * 0.75, 2, r * 0.25);
+  },
+  // ✚ aid / healed / settled: plus with square ends
+  cross(g, r) {
+    const t = r * 0.5;
+    g.fillRect(-t / 2 - 0.5, -r * 0.85, t + 1, r * 1.7); g.fillRect(-r * 0.85, -t / 2 - 0.5, r * 1.7, t + 1);
+  },
+  // ✕ lost / destroyed: two bold diagonals
+  x(g, r) {
+    g.lineWidth = 2.5; g.lineCap = 'butt';
+    g.beginPath(); g.moveTo(-r * 0.7, -r * 0.7); g.lineTo(r * 0.7, r * 0.7); g.moveTo(r * 0.7, -r * 0.7); g.lineTo(-r * 0.7, r * 0.7); g.stroke();
+  },
+  // ⚑ taken / claimed: tall pole with a swallow-tail banner
+  banner(g, r) {
+    g.fillRect(-r * 0.7, -r, 2, r * 2);
+    g.beginPath(); g.moveTo(-r * 0.7 + 2, -r); g.lineTo(r * 0.9, -r); g.lineTo(r * 0.35, -r * 0.45); g.lineTo(r * 0.9, r * 0.1); g.lineTo(-r * 0.7 + 2, r * 0.1); g.closePath(); g.fill();
   },
   ban(g, r) {
     g.lineWidth = 2;

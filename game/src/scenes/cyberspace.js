@@ -424,7 +424,7 @@ export function createCyberspaceScene() {
   function renderEscape(game, c) {
     const { ctx, width: W } = game;
     text(ctx, t('cyber.title'), W / 2, 40, C.h, FONT_XL, 'center');
-    text(ctx, `${t('cyber.progress')}: ${passed(c)}/${CS.needed} · ${t('cyber.marks')}: ${marks(game)}/${MAX_MARKS}`, W / 2, 104, C.n, FONT_B, 'center');
+    text(ctx, `${t('cyber.progress')}: ${passed(c)}/${CS.needed} · ${t('cyber.marks')}: ${marks(game)}/${MAX_MARKS}`, W / 2, 104, C.h, FONT_B, 'center');
     const cw = 280, gap = 40;
     const x0 = Math.floor((W - 3 * cw - 2 * gap) / 2);
     const cur = current(c);
@@ -447,8 +447,8 @@ export function createCyberspaceScene() {
     const sv = game.save;
     text(ctx, `${t('cyb.hubTitle')} · ${t(`cyb.mode.${c.mode}`)}`, 24, 20, C.h, FONT_XL);
     const hud = `${c.mode === 'free' ? '' : `${tf('cyb.nodesLeft', { n: nodesLeft(c) })} · `}${t('cyber.marks')}: ${marks(game)}/${MAX_MARKS}`;
-    text(ctx, hud, W - 24, 24, C.n, FONT_B, 'right');
-    text(ctx, `${t('cyb.trace')} ${c.trace || 0}/${CS_RULES.traceCap}`, W - 136, 52, C.n, FONT, 'right');
+    text(ctx, hud, W - 24, 24, C.h, FONT_B, 'right');
+    text(ctx, `${t('cyb.trace')} ${c.trace || 0}/${CS_RULES.traceCap}`, W - 136, 52, (c.trace || 0) >= CS_RULES.traceCap - 1 ? C.c : C.a, FONT, 'right');
     bar(ctx, W - 124, 58, 100, 8, Math.min(c.trace || 0, CS_RULES.traceCap), CS_RULES.traceCap, 'mrl');
     const z = CS_ZONES[zone];
     if (!z) return;
@@ -465,6 +465,7 @@ export function createCyberspaceScene() {
 
   self = {
     id: 'cyberspace',
+    themeId: 'plastic', // STYLE: Cyberspace = cyan `h` on dark cyan `i`; pink `n` is cringe-only (ui/theme.js syncTheme)
     get S() { return { buttons, zone, mode: last?.save?.cyberspace?.mode }; },
     enter(game) { time = 0; last = game; layout(game); setBiome('cyberspace'); },
     resume(game) { layout(game); },

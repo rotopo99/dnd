@@ -23,6 +23,7 @@ const DARK = { 9: '8', 8: '7', 7: '6', 6: '1', p: '4', m: 'l', l: 'k', k: '1', 5
 const LIGHT = { 6: '7', 7: '8', 8: '9', 9: 'p', 1: '2', 2: '3', 3: '4', 4: '5', m: '9', l: 'm', k: 'j', o: 'n', d: 'c', g: 'f', i: 'h', a: 'b', c: 'e' };
 const sh = (c) => DARK[c] ?? c;
 const li = (c) => LIGHT[c] ?? c;
+const warmLi = (c) => (c === '9' ? '9' : li(c)); // skin highlight: palette 'p' (pale flesh) turns grey on a face
 const strHash = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const hv = (h, k) => { let x = (h ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0; x = Math.imul(x ^ (x >>> 15), 0x85ebca6b); x ^= x >>> 13; return x >>> 0; };
 const pick = (h, k, arr) => arr[hv(h, k) % arr.length];
@@ -86,7 +87,7 @@ const FACTION_LOOK = {
   none: { bg: '2', cloth: '3', accent: '4', acc: [], style: 'plain' },
 };
 // Skin tones: only warm palette tones (QA v4: 'p' read as grey, 'm' as olive). Pairs base/shadow.
-const SKINS = [{ b: '9', s: '8' }, { b: '9', s: '7' }, { b: '8', s: '7' }, { b: '7', s: '6' }, { b: '6', s: '1' }, { b: '8', s: '6' }];
+const SKINS = [{ b: '9', s: '8' }, { b: '9', s: '7' }, { b: '8', s: '7' }, { b: '7', s: '6' }, { b: '6', s: '0' }, { b: '8', s: '6' }]; // deep tone: shadow '0' (the blue-grey '1' read as grey skin, QA)
 const SKIN_W = [0, 0, 0, 1, 1, 2, 2, 3, 4, 5]; // index table for hash picks (fair skin more common)
 const EYE_COLORS = ['6', 'f', 'j', '4', '8', 'h'];
 const HAIR_COLORS = ['1', '6', '7', '8', '1', '6', 'a', '4'];
@@ -148,6 +149,13 @@ const NPC_LOOK = {
   aztun: { antennas: 3, age: 3, beard: B('long', '5'), acc: ['goggles'], emo: 'neutral' },
   rzhaven: { cloth: '8', acc: ['goggles'], age: 0, emo: 'happy' },
   tik: { acc: ['antenna'], visor: 'j', emo: 'surprised' },
+  'archivist-nine': { acc: ['glasses', 'headset'], visor: 'f', emo: 'neutral' },
+  'colonel-shurup': { acc: ['helmet', 'medals'], visor: 'c', emo: 'angry' },
+  'gunsmith-kalibr': { acc: ['goggles-up'], visor: 'a', emo: 'smug' },
+  repa: { acc: ['bandana'], emo: 'happy' },
+  'cleaner-protokol': { acc: ['respirator-down'], visor: 'c', emo: 'neutral' },
+  'janitor-tryapkin': { acc: ['kerchief'], emo: 'sad' },
+  'chronicler-bukva': { acc: ['glasses'], emo: 'happy' },
   'shepherd-timokha': { style: 'vatnik', age: 2, skin: 2, hair: 'curly', hc: 'm', beard: B('full', 'm'), acc: ['ushanka', 'pipe'], emo: 'happy' },
   zarya: { fem: true, age: 1, skin: 1, hair: 'short', hc: '8', cloth: '5', acc: ['headset', 'scar-seam'], scars: ['cheek'], emo: 'sad' },
   marta: { fem: true, age: 1, skin: 2, hair: 'long', hc: '7', acc: ['scarf', 'headband'], scarf: 'c', scars: ['brow'], emo: 'angry' },
@@ -164,6 +172,8 @@ const NPC_LOOK = {
   'sk-bufer': { emo: 'neutral' },
   'pl-kvorum': { emo: 'smug' },
 };
+// Lox's clones (QA v1: Lox had no portrait; now he does, and his clones wear the same face, angrier)
+for (const cid of ['ai-lox-clone']) NPC_LOOK['foe:' + cid] = { ...NPC_LOOK.lox, emo: 'angry', acc: ['earpiece', 'tie'] };
 
 // ---------------------------------------------------------------------------
 // look resolution
@@ -200,6 +210,13 @@ export function portraitLook(npc, overrides = null) {
     if (chance(h, 17, 0.07)) acc.push('earring');
     if (chance(h, 18, 0.05)) acc.push('plaster');
   }
+  // skeletons / androids without a hand-tuned look: hash-picked headgear and mood (they were all «neutral, same visor»)
+  const mech = kind === 'skeleton' || kind === 'android';
+  if (mech && !o.acc) {
+    if (chance(h, 30, 0.42)) acc.push(pick(h, 31, kind === 'android' ? ['headset', 'antenna', 'goggles-up', 'plaster', 'scar-seam', 'earbuds'] : ['headset', 'goggles-up', 'plaster', 'bandana', 'scarf', 'cig']));
+    if (chance(h, 32, 0.12)) acc.push('scar-seam');
+  }
+  const emo = o.emo ?? (mech ? pick(h, 33, ['neutral', 'neutral', 'smug', 'sad', 'angry', 'happy', 'surprised', 'cringe']) : 'neutral');
   const L = {
     id, race, kind, faction: base.faction ?? 'none', h,
     bg: o.bg ?? fl.bg, cloth: o.cloth ?? fl.cloth, accent: fl.accent, style: o.style ?? fl.style,
@@ -208,9 +225,9 @@ export function portraitLook(npc, overrides = null) {
     thick: o.thick ?? 1 + (hv(h, 22) % 2), nose: o.nose ?? pick(h, 23, ['small', 'long', 'wide', 'button']),
     age, fem, beard, scars, tattoo, implant, acc,
     fur: o.fur ?? pick(h, 24, ['7', '8', '6', '4', 'm']), bark: o.bark ?? pick(h, 25, ['7', '8', '6']), flower: o.flower ?? pick(h, 26, ['n', 'a', 'f', 'c']),
-    antennas: o.antennas ?? 1, visor: o.visor ?? pick(h, 27, ['h', 'h', 'c', 'j']), screen: o.screen ?? (kind === 'screen' ? 'c' : null),
+    antennas: o.antennas ?? 1, visor: o.visor ?? pick(h, 27, ['h', 'h', 'c', 'j', 'a', 'f', 'n']), screen: o.screen ?? (kind === 'screen' ? 'c' : null),
     hood: o.hood ?? null, hoodEyes: o.hoodEyes, mask: !!o.mask, screenFace: !!o.screenFace, threeEyes: !!o.threeEyes, deity: !!o.deity || kind === 'deity',
-    big: !!o.big, scarf: o.scarf ?? 'm', emo: o.emo ?? 'neutral', camo: acc.includes('helmet-camo'),
+    big: !!o.big, scarf: o.scarf ?? 'm', emo, camo: acc.includes('helmet-camo'),
     hatC: o.hatC ?? null,
   };
   if (L.kind === 'hood' && !L.hood) L.hood = L.cloth;
@@ -361,7 +378,7 @@ function hairTop(r, L) {
   const c = L.hc; const dk = sh(c); const lt = li(c);
   const cap = (cy, ry, lim) => r.ell(24, cy, 11.6, ry, c, top(lim));
   switch (L.hair) {
-    case 'bald': r.px(19, 11, li(L.skin.b)); r.px(20, 10, li(L.skin.b)); break;
+    case 'bald': r.px(19, 11, warmLi(L.skin.b)); r.px(20, 10, warmLi(L.skin.b)); break;
     case 'buzz': cap(15, 8, 12); r.rect(13, 13, 2, 3, c); r.rect(33, 13, 2, 3, c); [[17, 11], [22, 10], [28, 11], [31, 13]].forEach(([x, y]) => r.px(x, y, dk)); break;
     case 'short': cap(14.5, 8.5, 13); r.rect(13, 13, 3, 5, c); r.rect(32, 13, 3, 5, c); r.rect(17, 13, 14, 1, c); [[18, 9], [21, 8], [25, 9]].forEach(([x, y]) => r.px(x, y, lt)); r.rect(32, 10, 2, 4, dk); break;
     case 'sidepart': cap(14.5, 8.5, 13); r.rect(13, 13, 3, 5, c); r.rect(32, 13, 3, 5, c); r.rect(14, 13, 12, 2, c); r.line(20, 7, 18, 13, dk); r.rect(32, 10, 2, 4, dk); r.px(16, 10, lt); r.px(24, 9, lt); break;
@@ -401,7 +418,7 @@ function noseDraw(r, L, y0 = 21) {
   switch (L.nose) {
     case 'long': r.rect(25, y0 - 1, 1, 5, s); r.rect(23, y0 + 4, 4, 1, s); r.px(23, y0 + 4, d); r.px(26, y0 + 4, d); break;
     case 'wide': r.rect(22, y0 + 2, 6, 2, s); r.px(22, y0 + 3, d); r.px(27, y0 + 3, d); r.px(25, y0, s); r.px(25, y0 + 1, s); break;
-    case 'button': r.rect(23, y0 + 2, 3, 2, s); r.px(24, y0 + 3, d); r.px(23, y0 + 2, li(L.skin.b)); break;
+    case 'button': r.rect(23, y0 + 2, 3, 2, s); r.px(24, y0 + 3, d); r.px(23, y0 + 2, warmLi(L.skin.b)); break;
     default: r.rect(24, y0, 1, 3, s); r.rect(23, y0 + 3, 3, 1, s); r.px(23, y0 + 3, d);
   }
 }

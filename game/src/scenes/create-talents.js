@@ -112,11 +112,18 @@ export function createTalentsScene(hero, back, onStart, step = { n: 4, of: 4 }) 
 
   // details panel (ui/details.js): full card of the hovered / focused talent or origin + the class gadget, scrolls
   const detailRect = () => ({ x: ox + 916, y: oy + 92, w: 348, h: 470 });
-  function detailSpec() {
+  function detailSpec(game) {
     const f = st.focus || (hover && (hover.kind === 'talent' || hover.kind === 'origin') ? { kind: hover.kind, id: hover.id } : null);
     const focus = hover && (hover.kind === 'talent' || hover.kind === 'origin') ? { kind: hover.kind, id: hover.id } : f;
     let spec = { lines: [] };
     let key = null;
+    // human «+1 любой»: the abbreviations are cryptic — the hovered / chosen stat gets its full name here
+    const anyB = hover?.kind === 'any' ? hover : null;
+    if (anyB) {
+      const k = anyB.id || game.data.CLASSES[hero.cls]?.castStat;
+      const name = k ? t(`statName.${k}`) : t('create.anyDefault');
+      return { spec: { title: anyB.id ? name : `${t('create.anyDefault')}${k ? `: ${name}` : ''}`, lines: [t('create.anyStatPick'), { text: t('create.anyStatHelp'), color: '4' }] }, key: `a:${anyB.id}` };
+    }
     if (focus?.kind === 'talent' && TALENTS[focus.id]) { spec = talentTip(focus.id); key = `t:${focus.id}`; }
     else if (focus?.kind === 'origin' || st.origin) {
       const o = ORIGINS[focus?.id || st.origin];
@@ -137,7 +144,7 @@ export function createTalentsScene(hero, back, onStart, step = { n: 4, of: 4 }) 
 
   function drawDetails(game) {
     const { ctx: c } = game;
-    const { spec, key } = detailSpec();
+    const { spec, key } = detailSpec(game);
     drawDetailsPanel(c, st.dsc, detailRect(), spec, key);
     text(c, `${t('talent.combat')}: ${combatCount(null)}/${COMBAT_TALENT_LIMIT(1)}`, ox + 924, oy + 570, C.a, FONT_B);
     // QA v48 #8: what «боевой: N/M» means

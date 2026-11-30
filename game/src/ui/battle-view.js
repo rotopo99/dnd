@@ -79,21 +79,21 @@ layoutBattle.buttons = (S) => {
   let aw = nAb ? Math.min(180, Math.floor(free / nAb)) : 0;
   const bottom = L.H - 8;
   if (nAb && aw < 110) {
-    // many abilities: two rows — abilities on top (min 120 px each), overflow abilities after the base actions below
+    // many abilities: two rows — abilities on top (min 108 px each), the rest (base actions, overflow abilities, items…) below
+    // at the width of their label, squeezed evenly when the row is too long (short labels are not clipped by wide neighbours)
     const h = 48;
-    const per1 = Math.max(1, Math.min(nAb, Math.floor((L.bar.w + gap) / (120 + gap))));
+    const per1 = Math.max(1, Math.min(nAb, Math.floor((L.bar.w + gap) / (108 + gap))));
     const w1 = Math.min(180, Math.floor((L.bar.w - gap * (per1 - 1)) / per1));
+    const abs = S.buttons.filter((b) => !FIXED[b.id]);
+    const top1 = abs.filter((b) => b.a).slice(0, per1);
+    const row2 = S.buttons.filter((b) => !top1.includes(b));
+    const nat = row2.map((b) => Math.max(80, Math.min(FIXED[b.id] || 150, Math.round(String(b.label).length * 8.4) + 22)));
+    const sum = nat.reduce((q, v) => q + v, 0) + gap * (row2.length - 1);
+    const k = sum > L.bar.w ? (L.bar.w - gap * (row2.length - 1)) / (sum - gap * (row2.length - 1)) : 1;
+    let xa = L.bar.x;
+    for (const b of top1) { Object.assign(b, { x: xa, y: L.bar.y, w: w1, h }); xa += w1 + gap; }
     let fx = L.bar.x;
-    for (const b of S.buttons) if (FIXED[b.id]) { Object.assign(b, { x: fx, y: L.bar.y + h + gap, w: FIXED[b.id], h }); fx += FIXED[b.id] + gap; }
-    const rest = nAb - per1;
-    const w2 = rest ? Math.min(180, Math.floor((L.bar.x + L.bar.w - fx - gap * (rest - 1)) / rest)) : 0;
-    let k = 0, xa = L.bar.x;
-    for (const b of S.buttons) {
-      if (FIXED[b.id]) continue;
-      if (k < per1) { Object.assign(b, { x: xa, y: L.bar.y, w: w1, h }); xa += w1 + gap; }
-      else { Object.assign(b, { x: fx, y: L.bar.y + h + gap, w: w2, h }); fx += w2 + gap; }
-      k++;
-    }
+    row2.forEach((b, i) => { const w = Math.floor(nat[i] * k); Object.assign(b, { x: fx, y: L.bar.y + h + gap, w, h }); fx += w + gap; });
     const top = L.bar.y + 2 * h + gap + 8;
     L.log = { x: L.bar.x, y: top, w: L.bar.w, h: bottom - top };
     layoutQuick(S);

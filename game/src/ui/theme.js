@@ -78,7 +78,7 @@ export function setTheme(id) { current = THEMES[id] || THEMES.steel; return curr
 /** Per frame (main.js): auto — by the hero, manual — the chosen one; no hero (menu, creation) — neutral steel. */
 export function syncTheme(game) {
   const p = themePrefs();
-  const id = p.mode === 'manual' ? p.id : themeIdFor(game?.save?.hero);
+  const id = p.mode === 'manual' ? p.id : game?.scene?.themeId || themeIdFor(game?.save?.hero); // a scene may force its look (Cyberspace)
   if (id !== current.id) current = THEMES[id];
 }
 /** Chrome colour (window frames of modal/tooltip). */
