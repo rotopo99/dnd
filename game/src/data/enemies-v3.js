@@ -1188,7 +1188,7 @@ export const ENCOUNTERS_V3 = Object.fromEntries([
 // POWER_V3[id боя] — множитель силы врагов боя (1 = как в ENEMIES_V3). Не толстит только ЗДР: ЗДР ×(1+0.5(p−1)), атака +round(3(p−1)),
 // урон +round(2(p−1)) (оружие — через характеристику, способности — через `bonus`), КБ +round(1.5(p−1)), опыт ×p.
 // Запись: число | объект { p, hp, atk, dmg, kb } (свои доли на (p−1), см. SCALE_V3) | массив таких (по кругу по индексу врага). Производные враги — `base^p` в ENEMIES_V3. Таблица пишется `tools/sim/tune-v3.mjs`.
-export const SCALE_V3 = { hp: 0.5, atk: 3, dmg: 2, kb: 1.5 }; // на единицу (p − 1); запись POWER_V3 может переопределить любое поле: { p, hp, atk, dmg, kb }
+export const SCALE_V3 = { hp: 0.2, atk: 3, dmg: 3.2, kb: 1.5 }; // pacing pass (docs/BALANCE-pacing.md): was hp 0.5, dmg 2 — HP traded for damage // на единицу (p − 1); запись POWER_V3 может переопределить любое поле: { p, hp, atk, dmg, kb }
 export function scaleV3(id, p, o = null) {
   if (!p || p === 1) return id;
   const sc = { ...SCALE_V3, ...(o || {}) };
