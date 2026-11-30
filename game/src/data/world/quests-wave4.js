@@ -47,7 +47,7 @@ export const WAVE4_RULES = {
 };
 
 // Оборона Райцентра по флагам прежних решений (§2, все суммируются). waves — к каким волнам (нет — ко всем).
-//   allies [enemyId] — союзники в бою; hpPct — ЗДР врагов волны ×; buff — бафф отряда (heroBuffs, как hindrance); text — тост.
+//   allies [enemyId] — союзники в бою; hpPct — ЗДР врагов волны × (hpOnly [id типа] — только этих); buff — бафф отряда (heroBuffs, как hindrance); text — тост.
 const W = ['w-eve-1', 'w-eve-2', 'w-eve-3'];
 export const EVE_WAVES = W;
 export const EVE_MODS = [

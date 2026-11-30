@@ -35,7 +35,7 @@ export const CONSEQUENCES_WAVE6 = {
   // ---------------------------------------------------------------- §1.3 w6-harvest
   'w6-harvest': {
     default: E({}),
-    clean: E({ rep: { agrozone: 12, aiParty: -4 }, rumors: [T('w6.harvest.rumor')],
+    clean: E({ rep: { agrozone: 12, aiParty: -4 }, repNet: true, // QA v58: без repNet союз Агрозоны давал АИ +2 rumors: [T('w6.harvest.rumor')],
       delayed: [D('radio', 3, T('w6.harvest.radio'), {}, { radio: 'rd-w6-harvest' })] }),
     loud: E({ rep: { aiParty: -10 }, rumors: [T('w6.harvest.res.loud')],
       delayed: [D('radio', 3, T('w6.harvest.radio'), {}, { radio: 'rd-w6-harvest' })] }),

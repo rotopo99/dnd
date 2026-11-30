@@ -850,9 +850,10 @@ export function discover(save, raw) {
 }
 
 export const regionOf = (locId) => REGIONS[LOCATIONS[locId]?.region];
-/** Faction whose reputation gates a location: entry.faction, else the region's faction. */
+/** Faction whose reputation gates a location: entry.faction, else the region's faction; neutralGround — none (QA v58 #5). */
 export const locFaction = (locId) => {
   const l = LOCATIONS[locId];
+  if (l?.neutralGround) return null;
   return l?.entry?.faction || regionOf(locId)?.faction || null;
 };
 

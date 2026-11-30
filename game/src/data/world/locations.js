@@ -128,7 +128,8 @@ const BURG_INFO = {
     desc: 'Столица кринжгонов в пепле. Отсюда Кринж-Вождь шлёт маяки и шутки, от которых умирают.' },
   nadezhda: { name: 'Надежда', danger: 5, services: ['rest'], entry: { faction: 'cringegons', battle: 'w-villages-jesters' },
     desc: 'Захваченное кринжгонами селение. Название оставили — для смеха.' },
-  'baza-predlozhki': { name: 'База Предложки', services: ['rest', 'rumors', 'train'],
+  // QA v58 #5: вход держит сама Предложка (её оплот внутри земель кринжгонов), а не кринжгоны — квест Слога не за стеной кринжгонов
+  'baza-predlozhki': { name: 'База Предложки', services: ['rest', 'rumors', 'train'], entry: { faction: 'predlozhka' },
     desc: 'Последний оплот забытого войска Предложки — внутри земель кринжгонов. Держат их агрессию уже девять лет.' },
 };
 
@@ -180,7 +181,8 @@ const MARKER_INFO = {
   'vyzhigatel-vayba': { name: 'Выжигатель Вайба', region: 'cringegons', kind: 'boss', danger: 5, hazard: 'cringe',
     battles: [{ id: 'vibe-burner', encounter: 'w-villages-beacon', once: true, tag: 'cringe-superbeacon' }],
     desc: 'Главный кринж-излучатель у Пепельного Горнила. Маяки у Селений — его дети.' },
-  kiberspeys: { name: 'Вход в Киберспейс', region: 'cult', kind: 'terminal', danger: 4,
+  // neutralGround (QA v58 #5): Разлом ничей — ни ворот, ни «враждебно» фракции региона (state.js locFaction → null)
+  kiberspeys: { name: 'Вход в Киберспейс', region: 'cult', kind: 'terminal', danger: 4, neutralGround: true,
     terminal: { id: 'term-kiberspeys', state: 'ritual' },
     battles: [{ id: 'cyber-gate', encounter: 'w-cyberspace', once: false, when: 'terminal' }],
     desc: 'Разлом у Сокральни, где Киберспейс протекает в мир. Отсюда душа может войти — и выйти. Иногда.' },
@@ -202,7 +204,7 @@ const MARKER_INFO = {
   'semya-chumy': { name: 'Семя Чумы', region: 'mechanids', kind: 'boss', danger: 5, hazard: 'proxyStorm',
     battles: [{ id: 'plague-seed', encounter: 'w-villages-hatch', once: true, tag: 'metal-plague-boss' }],
     desc: 'Источник «чумы металла» 2014 года. Механиды охраняют его как святыню, культ — как подарок.' },
-  'ekspeditsiya-istseleniya': { name: 'Экспедиция исцеления', region: 'mechanids', kind: 'dungeon', danger: 4,
+  'ekspeditsiya-istseleniya': { name: 'Экспедиция исцеления', region: 'mechanids', kind: 'dungeon', danger: 4, neutralGround: true,
     caches: [{ id: 'expedition-stash', check: { skill: 'medicine', dc: 14 }, loot: [{ item: 'medkit', n: 3 }, { credits: 80 }] }],
     desc: 'Лагерь медиков, ушедших лечить чуму металла. Вернулись не все. Точнее, никто.' },
   'velikiy-mekh': { name: 'Великий Мех', region: 'tinBrotherhood', kind: 'boss', danger: 4,

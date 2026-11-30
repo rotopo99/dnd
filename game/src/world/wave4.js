@@ -35,12 +35,18 @@ export function eveMods(save, encId) {
 }
 
 const baseOf = (e) => (typeof e === 'string' ? e : e?.enemy || e?.id);
+/** 'cult-soul-reaper-l18^x' → 'cult-soul-reaper' (type id of a lifted / N() enemy). */
+const typeOf = (e) => String(baseOf(e) || '').split('^')[0].replace(/-l\d+$/, '');
 export function eveSetup(save, encId, enemies = []) {
   const mods = eveMods(save, encId);
   if (!mods.length) return { enemies, allies: [], buffs: [], notes: [], triggers: [] };
-  const k = mods.reduce((a, m) => a * (m.hpPct || 1), 1);
+  // hpPct — every foe of the wave; with hpOnly [type ids] — only those (QA v58: the Judge row of w-eve-3 hit the whole wave)
+  const kOf = (e) => mods.reduce((a, m) => a * (m.hpPct && (!m.hpOnly || m.hpOnly.includes(typeOf(e))) ? m.hpPct : 1), 1);
   const more = mods.flatMap((m) => m.addEnemies || []); // content-wave5: extra foes (bread-burned marauders, crown-pirates patrol)
-  const out = [...(k === 1 ? enemies : enemies.map((e) => ({ ...(typeof e === 'object' ? e : {}), enemy: baseOf(e), hpPct: Math.round((e?.hpPct || 1) * k * 100) / 100 }))), ...more];
+  const out = [...enemies.map((e) => {
+    const k = kOf(e);
+    return k === 1 ? e : { ...(typeof e === 'object' ? e : {}), enemy: baseOf(e), hpPct: Math.round((e?.hpPct || 1) * k * 100) / 100 };
+  }), ...more];
   // allyCap: units / volleys taken from the bottom rows of EVE_MODS up; a capped flag keeps its toast only
   const cap = R.allyCap || { units: 99, volleys: 99 };
   let units = cap.units, volleys = cap.volleys;

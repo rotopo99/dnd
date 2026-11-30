@@ -5730,7 +5730,9 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
       // content-wave5: c13 by the w3-apology outcome (disp-live / disp-off / none) and the fieldwork tech flag
       { 'disp-off': true }, { 'disp-off': true, 'w5-sched-tech': true }, { 'w5-sched-tech': true },
       // content-wave6: c14 — Fyokla's extra lines with the party world flag spirit-talk (cine.js reads party world flags too)
-      { 'spirit-talk': true }];
+      { 'spirit-talk': true },
+      // QA v58 #1: c14 after a failed sever — no «stay», the 5-key НИТЬ
+      { 'echo-weak': true }];
     for (const d of Object.values(CINEMATICS)) {
       const seen = new Set();
       for (let run = 0; run < 240; run++) {
@@ -7050,6 +7052,7 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
   const { CONSEQUENCES: CW } = await import('../game/src/data/world/consequences.js');
   const W6Q = await import('../game/src/data/world/quests-wave6.js');
   const W6C = await import('../game/src/data/world/consequences-wave6.js');
+  const { applyConsequences: ac } = await import('../game/src/world/consequences.js');
   const { WAVE6_TEXT } = await import('../game/src/data/text/wave6.js');
   const { CINEMATICS, CINE_RULES } = await import('../game/src/data/cinematics/index.js');
   const { DOSSIER } = await import('../game/src/data/world/dossier.js');
@@ -7208,9 +7211,18 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     const eve = (flags, enc) => W4.eveSetup(mk(flags), enc, ['a', 'b']);
     assert.ok(eve({ 'herd-led': true }, 'w-eve-1').allies.includes('wolf-1-grey-l16'));
     assert.equal(eve({ 'herd-sold': true }, 'w-eve-1').enemies.length, 3);
-    assert.ok(eve({ 'echo-freed': true, 'trial-won': true }, 'w-eve-3').enemies.every((e) => Math.abs(e.hpPct - 0.81) < 1e-9));
-    const lost = eve({ 'echo-lost': true }, 'w-eve-3');
-    assert.ok(lost.enemies.includes('cs-null-walker-l18') && lost.enemies[0].hpPct === 1.1);
+    // QA v58: only the Judge (WAVE6_RULES.eveJudge — the soul reaper of w-eve-3) is ±10%, the rest of the wave untouched
+    const w3 = ['cult-skrilet-prime-l18', 'cult-soul-reaper-l18', 'scriptlet-l18'];
+    const judge = (flags) => W4.eveSetup(mk(flags), 'w-eve-3', w3).enemies;
+    const both = judge({ 'echo-freed': true, 'trial-won': true });
+    assert.ok(Math.abs(both[1].hpPct - 0.81) < 1e-9 && both[0] === w3[0] && both[2] === w3[2]);
+    const lost = judge({ 'echo-lost': true });
+    assert.ok(lost.includes('cs-null-walker-l18') && lost[1].hpPct === 1.1 && lost[0] === w3[0]);
+    { // QA v58 #2: harvest-clean is a net change (repNet) — agrozone +12 no longer flips aiParty −4 to a plus
+      const h = mk({ 'harvest-clean': true }); h.quests['w6-harvest'] = { state: 'done', stage: null, outcome: 'clean' };
+      const r0 = { ...h.rep }; ac(h, 'w6-harvest');
+      assert.equal(h.rep.aiParty - r0.aiParty, -4); assert.equal(h.rep.agrozone - r0.agrozone, 12);
+    }
     for (const id of ['wolf-1-grey-l16', 'scv-vet-l16', 'cs-null-walker-l18']) assert.ok(GAME_DATA.ENEMIES[id], id);
     assert.equal(W6.w6Topics(mk({ 'herd-sold': true }), 'w5-khrip').length, 1);
     assert.equal(W6.w6Topics(mk({ 'ledger-leaked': true }), 'marta').length, 1);

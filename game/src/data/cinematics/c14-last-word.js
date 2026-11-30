@@ -6,6 +6,7 @@
 //   Ветвление `flag: 'spirit-talk'` читает worldFlag — резолвер branch должен смотреть и worldFlags, иначе поставить cine-флаг spirit-talk перед запуском.
 //   deeds (honor / mercy), МРЛ −1d4 при echo-freed, +1 ЗДР урон при echo-stay-cost, скрилет-страж и +10% ЗДР Судье при echo-lost — на стороне программиста по флагам.
 // QTE НИТЬ: окно 5.6 с (правило CINE_RULES.qte.seq: окно ≥ 1.4 с × клавиш; 4 клавиши).
+// echo-weak (QA v58 #1: провален разрыв нити в w6-echo/sever): нет «Остаться рядом», QTE НИТЬ — 5 клавиш за 7 с.
 export const C14_LAST_WORD = {
   id: 'c14-last-word', title: 'Последнее слово', mins: 1, music: 'cyberspace', stage: 'cyber-terminal',
   trigger: { at: 'kiberspeys', needQuest: { id: 'w6-echo', stage: 'exit' }, once: true },
@@ -59,16 +60,24 @@ export const C14_LAST_WORD = {
       choice: {
         sec: 12, who: 'fyokla',
         opts: [
-          { id: 'pull', l: 'Вытащить: схватить нить и тянуть', tone: 'smart', next: 'pull' },
+          { id: 'pull', l: 'Вытащить: схватить нить и тянуть', tone: 'smart', next: 'pull-pick' },
           { id: 'cut', l: 'Прервать: пока она ещё человек', tone: 'hard', next: 'cut',
             on: { flag: { 'echo-ended': true } } },
-          { id: 'stay', l: 'Остаться рядом: взять за руку', tone: 'kind', next: 'stay',
+          { id: 'stay', l: 'Остаться рядом: взять за руку', tone: 'kind', next: 'stay', req: { notFlag: 'echo-weak' },
             on: { flag: { 'echo-freed': true, 'echo-stay-cost': true } } },
         ],
         silence: { l: 'Молчать', next: 'silent', on: { flag: { 'echo-ended': true } } },
       },
     },
-    // ---------- бит 4а: вытащить, QTE НИТЬ
+    // ---------- бит 4а: вытащить, QTE НИТЬ (echo-weak — разрыв не удался: нить толще, 5 узлов)
+    'pull-pick': { branch: [{ if: { flag: 'echo-weak' }, next: 'pull-weak' }, { next: 'pull' }] },
+    'pull-weak': {
+      shot: 'xclose:hero', set: { hero: { anim: 'reach' } },
+      lines: [{ w: 'narr', t: 'Нить уже знает вашу руку: вы пробовали её разорвать. Она толще, чем была, и узлов на ней пять. Судья успел завязать ещё один.' }],
+      qte: { kind: 'seq', keys: ['Q', 'E', 'R', 'F', 'E'], sec: 7, label: 'НИТЬ',
+        ok: { next: 'pull-ok', on: { flag: { 'echo-freed': true } } },
+        fail: { next: 'pull-fail', on: { flag: { 'echo-lost': true } } } },
+    },
     pull: {
       shot: 'xclose:hero', set: { hero: { anim: 'reach' } },
       lines: [{ w: 'narr', t: 'Нить Судьи тянется от неё в темноту, тонкая, тёплая, живая. Четыре узла. Развязывать по порядку, не дёргая.' }],

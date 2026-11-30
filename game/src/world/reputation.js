@@ -2,7 +2,7 @@
 import { FACTIONS } from '../data/factions.js';
 import { t } from '../data/text/index.js';
 import { EXTRA_FACTIONS } from '../data/npcs.js';
-import { REP_FACTIONS, REP_TIERS, repTier as tierOf, spreadRep, startingRep as start, PROLOGUE_REP, ORIGINS } from '../data/world/origins.js';
+import { REP_FACTIONS, REP_TIERS, repTier as tierOf, spreadRep, startingRep as start, PROLOGUE_REP, ORIGINS, REP_MIN, REP_MAX } from '../data/world/origins.js';
 import { FACTION_ALIAS } from './data.js';
 import { NEUTRAL_RULES } from '../data/talents-neutral.js';
 
@@ -36,6 +36,26 @@ export function applyRep(save, faction, delta) {
   }
   out.sort((a, b) => (a.faction === faction ? -1 : b.faction === faction ? 1 : 0));
   return out;
+}
+
+/**
+ * Several rep changes of one outcome as a net result (consequences `repNet: true`, QA v58): every row spreads as usual,
+ * then each listed faction is set to its own (damped) delta, so an ally's spread does not flip it (agrozone +12 used to
+ * turn aiParty −4 into +2). → one merged change list (listed factions first).
+ */
+export function applyRepNet(save, rep) {
+  const rows = Object.entries(rep || {}).map(([f, d]) => [normFaction(f), d]).filter(([f, d]) => d && FACTION_IDS.includes(f));
+  if (!rows.length) return [];
+  const before = { ...save.rep };
+  for (const [f, d] of rows) applyRep(save, f, d);
+  for (const [f, d] of rows) {
+    const probe = { ...save, rep: {} }; // damping / clamp as applyRep, without the spread of the other rows
+    applyRep(probe, f, d);
+    save.rep[f] = Math.max(REP_MIN, Math.min(REP_MAX, (before[f] || 0) + (probe.rep[f] || 0)));
+  }
+  const listed = rows.map(([f]) => f);
+  return FACTION_IDS.map((f) => ({ faction: f, delta: (save.rep[f] || 0) - (before[f] || 0) })).filter((c) => c.delta)
+    .sort((a, b) => ((listed.indexOf(a.faction) + 1) || 99) - ((listed.indexOf(b.faction) + 1) || 99));
 }
 
 /** Starting reputation after the prologue (race → origin → override → prologue result). */

@@ -16,7 +16,11 @@ import * as HK from '../../game/src/world/cine-hooks.js';
 import * as DS from '../../game/src/world/dossier.js';
 import * as W4 from '../../game/src/world/wave4.js';
 import * as W6 from '../../game/src/world/wave6.js';
-import { npcsAt } from '../../game/src/world/data.js';
+import { npcsAt, npcRepFaction, LOCATIONS } from '../../game/src/world/data.js';
+import * as QA from '../../game/src/world/quest-access.js';
+import { NPCS } from '../../game/src/data/npcs.js';
+import { ORIGINS } from '../../game/src/data/world/origins.js';
+import { PLAYABLE_RACES } from '../../game/src/data/index.js';
 import { CINEMATICS } from '../../game/src/data/cinematics/index.js';
 import { TALENTS } from '../../game/src/data/talents.js';
 import { WAVE6_RULES, QUESTS_WAVE6 } from '../../game/src/data/world/quests-wave6.js';
@@ -79,12 +83,14 @@ function walk(s, qid, pol, budget = 120, cine = null) {
 }
 
 /** Play a cinematic on the runner with fixed picks / QTE result; world env writes flags; returns R. */
-function playCine(s, id, pick, qte) {
+function playCine(s, id, pick, qte, onChoice, onQte) {
   const env = { flag: (k, v) => { if (v === false || v == null) delete s.flags[k]; else s.flags[k] = v; },
     rel: () => [], rep: () => [], bond: () => [], date: () => [], mrlPct: () => [],
     roll: (sk, dc) => ({ ok: rnd() < 0.5, total: 10, skill: sk[0], dc }), name: (w) => w, data: GAME_DATA };
   const R = CN.createCine(CINEMATICS[id], { save: s, env });
   for (let i = 0; i < 30000 && !R.done; i++) {
+    if (R.phase === 'choice' && onChoice) { onChoice(R); onChoice = null; }
+    if (R.phase === 'qte' && onQte) { onQte(R.qte); onQte = null; }
     if (R.phase === 'choice' && R.choice.t >= R.choice.lock && !R.choice.expired && pick !== 'silence') {
       const ids = R.choice.opts.map((o) => o.id);
       if (ids.includes(pick)) CN.cinePick(R, pick);
@@ -151,21 +157,26 @@ for (const [qid, ways] of Object.entries(WAYS)) for (const [way, w] of Object.en
 
 // ------------------------------------------------------------------ c14 on the runner: every pick × QTE × spirit-talk (world flag)
 const c14Out = new Set();
-for (const pick of ['pull', 'cut', 'stay', 'silence']) for (const qte of ['ok', 'fail']) for (const spirit of [false, true]) {
-  check(`c14 ${pick}/${qte}/${spirit}`, () => {
+// weak: the sever roll failed (QA v58 #1) — c14 still plays, as echo-weak: no «stay», QTE НИТЬ of 5 keys
+for (const pick of ['pull', 'cut', 'stay', 'silence']) for (const qte of ['ok', 'fail']) for (const spirit of [false, true]) for (const weak of [false, true]) {
+  check(`c14 ${pick}/${qte}/${spirit}/${weak ? 'weak' : 'sever'}`, () => {
     const s = mk({}, { level: 13, wf: spirit ? ['spirit-talk', 'judge-eye'] : ['judge-eye'] });
     QS.startQuest(s, 'w6-echo');
-    let played = 0, visited = [];
+    let played = 0, visited = [], opts = [], keys = 0;
     const cine = (id) => {
       assert.equal(id, 'c14-last-word'); played++;
-      const R = playCine(s, id, pick, qte);
+      assert.equal(!!s.flags['echo-weak'], weak, 'echo-weak only after a failed sever');
+      const R = playCine(s, id, pick, qte, (r) => { opts = r.choice.opts.map((o) => o.id); }, (q) => { keys = q.keys.length; });
       visited = R.visited ? [...R.visited] : [];
       assert.equal(R.result, 'c14-done');
       QS.cineResult(s, R.result, R.ctr, GAME_DATA, id);
     };
-    const pol = { pick: (ids) => (ids.includes('f-judge-eye') ? 'f-judge-eye' : ids.includes('f-spirit-talk') ? 'f-spirit-talk' : ids[0]), ok: () => true };
+    const pol = { pick: (ids) => (ids.includes('f-judge-eye') ? 'f-judge-eye' : ids.includes('f-spirit-talk') ? 'f-spirit-talk' : ids[0]), ok: (x) => !(weak && x.stage?.id === 'sever') };
     const res = walk(s, 'w6-echo', pol, 120, cine);
-    assert.equal(played, 1, 'c14 once');
+    assert.equal(played, 1, 'c14 once (a failed sever roll never skips it)');
+    assert.equal(opts.includes('stay'), !weak, 'echo-weak hides «stay»');
+    if (pick === 'pull') assert.equal(keys, weak ? 5 : 4, 'НИТЬ keys');
+    if (weak && pick === 'stay') { assert.equal(res, 'ended', 'no stay when weak: silence'); c14Out.add(res); return; }
     if (visited.length) assert.equal(visited.includes('talk-spirit'), spirit, 'spirit-talk lines by the world flag');
     if (pick === 'cut' || pick === 'silence') assert.equal(res, 'ended', 'cut / silence = echo-ended');
     if (pick === 'stay') assert.equal(res, 'freed-stay');
@@ -182,6 +193,31 @@ check('levels', () => {
     const at = GAME_DATA && q.stages.find((x) => x.goal.npc === q.giver)?.goal.location;
     if (at) assert.ok(npcsAt(at, mk()).includes(q.giver), `${q.giver} at ${at}`);
   }
+});
+
+// ------------------------------------------------------------------ QA v58 #5: starting rep of every race × origin — the giver offers the quest,
+// no node of the quest is behind a hostile entry gate; Киберспейс / Экспедиция (echo, trial, ice) have no faction at all
+check('origins', () => {
+  const free = new Set(['w6-echo', 'w6-trial', 'w6-ice']);
+  // by design: the Party capital — hostile mutants get in by fight / sneak / disguise (location.js gateCheck); the quest is public
+  const designed = { 'w6-ledger': 'putinlyandiya' };
+  const miss = [];
+  for (const race of PLAYABLE_RACES) for (const o of Object.values(ORIGINS)) {
+    if (o.races && !o.races.includes(race)) continue;
+    const s = st.newSave({ name: 'T', race, cls: 'ranger', path: null, origin: o.id, alignment: 'good', anyStat: null, talents: [] });
+    for (const q of QUESTS_WAVE6) {
+      s.hero.level = q.level;
+      const tag = `${q.id}@${race}/${o.id}`;
+      if (!QA.offeredQuests(s, GAME_DATA, NPCS[q.giver]).some((x) => x.id === q.id)) miss.push(`${tag}: giver ${QA.trustTier(s, npcRepFaction(NPCS[q.giver]), GAME_DATA)}`);
+      const locs = new Set([NPCS[q.giver]?.location, ...q.stages.flatMap((sg) => [sg.goal.location, ...(sg.goal.options || []).map((x) => x.goal?.location)])].filter(Boolean));
+      for (const l of locs) {
+        const gate = LOCATIONS[l]?.entry?.faction;
+        if (gate && designed[q.id] !== l && QA.trustTier(s, gate, GAME_DATA) === 'hostile') miss.push(`${tag}: ${l} gate ${gate} hostile`);
+        if (free.has(q.id) && (gate || st.locFaction(l))) miss.push(`${tag}: ${l} has faction ${gate || st.locFaction(l)}`);
+      }
+    }
+  }
+  assert.ok(!miss.length, [...new Set(miss)].slice(0, 12).join('; '));
 });
 
 // ------------------------------------------------------------------ §3: each world flag shows its option only with the talent
@@ -210,7 +246,12 @@ check('reactive', () => {
   const eve = (flags, enc) => W4.eveSetup(mk(flags), enc, ['a', 'b']);
   assert.ok(eve({ 'herd-led': true }, 'w-eve-1').allies.includes('wolf-1-grey-l16'), 'R1 herd-led: a wolf on the wall');
   assert.equal(eve({ 'herd-sold': true }, 'w-eve-1').enemies.length, 3, 'R1 herd-sold: a scavenger');
-  assert.ok(eve({ 'echo-freed': true }, 'w-eve-3').enemies.every((e) => e.hpPct === WAVE6_RULES.eveHpPct), 'R3 echo-freed: −10%');
+  { // R3: only the Judge (WAVE6_RULES.eveJudge) is weaker / stronger, the rest of the wave untouched (QA v58)
+    const w3 = ['cult-skrilet-prime-l18', 'cult-soul-reaper-l18', 'scriptlet-l18'];
+    const hp = (flags) => W4.eveSetup(mk(flags), 'w-eve-3', w3).enemies.slice(0, 3).map((e) => (typeof e === 'string' ? 1 : e.hpPct));
+    assert.deepEqual(hp({ 'echo-freed': true }), [1, WAVE6_RULES.eveHpPct, 1], 'R3 echo-freed: Judge −10%');
+    assert.deepEqual(hp({ 'echo-lost': true }), [1, WAVE6_RULES.eveLostHpPct, 1], 'R3 echo-lost: Judge +10%');
+  }
   assert.ok(eve({ 'echo-lost': true }, 'w-eve-3').enemies.includes('cs-null-walker-l18'), 'R3 echo-lost: the skrilet guard');
   assert.equal(DS.dossierPoints(mk({ 'ledger-leaked': true })), DS.dossierPoints(mk()) + 1, 'R2: dossier +1');
   assert.ok(W6.w6Topics(mk({ 'herd-led': true }), 'w5-khrip').length === 1 && W6.w6Topics(mk({ 'ledger-burned': true }), 'marta').length === 1, 'R1/R2 topics');

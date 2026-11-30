@@ -9,7 +9,7 @@
 import { CONSEQUENCES, CQ_FLAG, EPILOGUE, COURT_MOD_WHEN } from '../data/world/consequences.js';
 import { NPCS } from '../data/npcs.js';
 import { LOCATIONS, resolveLocation, ROUTES, QUESTS } from './data.js';
-import { applyRep, factionName } from './reputation.js';
+import { applyRep, applyRepNet, factionName } from './reputation.js';
 import { journal, tf, repToasts, deed } from './state.js';
 import { romanceEpilogue } from './romance.js';
 import { scheduleDelayed } from './delayed.js';
@@ -96,7 +96,8 @@ export function applyConsequences(save, qid) {
   save.flags[CQ_FLAG(qid, o)] = true;
   save.cq = [...(save.cq || []), { qid, o, day: save.day }];
   const out = [];
-  for (const [f, d] of Object.entries(e.rep || {})) if (d) out.push(...repToasts(applyRep(save, f, d)));
+  if (e.repNet) out.push(...repToasts(applyRepNet(save, e.rep)));
+  else for (const [f, d] of Object.entries(e.rep || {})) if (d) out.push(...repToasts(applyRep(save, f, d)));
   for (const tag of e.deeds || []) out.push(...deed(save, tag));
   // content-wave2.md §2 w2-cold: e.talents — extra talent picks for the hero (Repa's «voice»: +1 slot)
   if (e.talents > 0 && save.hero) { save.hero.pendingTalents = (save.hero.pendingTalents || 0) + e.talents; out.push({ text: tf('cq.talent', { n: e.talents }), color: 'h' }); }

@@ -54,14 +54,18 @@ export const WAVE6_RULES = {
   echoMrl: 2,             // echo-freed: МРЛ −1d4 (≈ 2) героя и отряда
   echoStayHp: 1,          // c14 «остаться рядом»: +1 ЗДР урон
   echoEndedXp: 80,        // echo-ended: +80 XP
+  echoSeverDc: 17,        // sever: разорвать нить (КиберТех/воля); spirit-talk −3; провал — echo-weak, не echo-lost
+  echoCodeDc: 16,         // sever: второй подход — взлом/техника
   trialNeed: 3,           // процесс: доводов из четырёх (улики R2/R3 дают довод бесплатно)
   icePlan: 150,           // запасы на 8 суток
   iceShortDc: 2,          // запасы не собраны: переходы на 2 труднее
   iceLostAt: 2,           // провалов перехода >= N — Околот гибнет (ice-lost)
   iceCampMul: 0.5,        // ice-camp: награда −50%
   iceHaveCapacitor: 100,  // proxy-capacitor уже получен в w5-schedule — вместо него кредиты
-  eveHpPct: 0.9,          // R3: echo-freed / trial-won — третья волна mq4-eve −10% ЗДР (каждый)
-  eveLostHpPct: 1.1,      // R3: echo-lost — +10% ЗДР
+  eveHpPct: 0.9,          // R3: echo-freed / trial-won — Судья третьей волны mq4-eve −10% ЗДР (каждый)
+  eveLostHpPct: 1.1,      // R3: echo-lost — Судья +10% ЗДР
+  // «Судья» w-eve-3 (спека: cs-judge-eye в last-night; в волне его нет) — его голос в хоре: Жнец душ, сильнейший не-босс (цель «assassinate»)
+  eveJudge: ['cult-soul-reaper'],
 };
 const R = WAVE6_RULES;
 
@@ -208,7 +212,7 @@ export const QUESTS_WAVE6 = [
     st('haul', T('w6.harvest.obj.haul'), choice([
       opt('haul', T('w6.harvest.haul.opt'), check(['athletics', 'stealth'], 13, 'haul-fail'), 'search', { effects: { text: T('w6.harvest.haul.ok') } }),
       // telekinesis: мешки левитируют — вывоз без шума
-      opt('float', `✦ ${T('w6.harvest.haul.opt')}`, null, 'search', { requires: { flag: 'w6v-tk' }, effects: { text: T('w6.harvest.haul.ok') } }),
+      opt('float', `✦ ${T('w6.harvest.haul.float')}`, null, 'search', { requires: { flag: 'w6v-tk' }, effects: { text: T('w6.harvest.haul.float.ok') } }),
       flagOpt('harvest', 'hidden-quests', null, 'haul', { flags: ['w6v-cellar'], credits: R.harvestCellar }, { notFlag: 'w6v-cellar' }),
     ], { location: 'gidroponika' }), 'search'),
     onward('haul-fail', T('w6.harvest.haul.fail'), T('w6.harvest.obj.done'), 'search'),
@@ -285,7 +289,8 @@ export const QUESTS_WAVE6 = [
     ], { location: 'baza-predlozhki' }), 'done'),
   ],
   { xp: 480, credits: 70 },
-  { outcomeBy: [{ key: 'fixed', all: ['spam-fixed'] }, { key: 'smashed', all: ['spam-smashed'] }, { key: 'kept', all: ['spam-kept'] }] }),
+  // public (QA v58 #5): спам приходит всем — Слогу всё равно, кто найдёт источник (quest-access questOpen)
+  { public: true, outcomeBy: [{ key: 'fixed', all: ['spam-fixed'] }, { key: 'smashed', all: ['spam-smashed'] }, { key: 'kept', all: ['spam-kept'] }] }),
 
   // ================= w6-echo «Эхо без тела» (хоррор, Вход в Киберспейс, ур. 13; c14 на exit) =================
   Q('w6-echo', 'echo', 'w6-fyokla', 'cult', R.levels.echo, [
@@ -303,17 +308,22 @@ export const QUESTS_WAVE6 = [
     st('echo', J('w6.echo.echo.1', 'w6.echo.echo.2', 'w6.echo.echo.3', 'w6.echo.echo.4'), choice([
       opt('on', T('w6.echo.obj.sever'), null, 'sever'),
     ], { location: 'kiberspeys' }), 'sever'),
+    // QA v58 #1: провал разрыва не отменяет c14 — к терминалу в худшей позиции (echo-weak: без «Остаться рядом», QTE длиннее)
     st('sever', T('w6.echo.obj.sever'), choice([
-      opt('sever', T('w6.echo.sever.opt'), check(['judge', 'meditation'], 17, 'late'), 'exit', { effects: { text: T('w6.echo.sever.ok') } }),
+      opt('sever', T('w6.echo.sever.opt'), check(['judge', 'meditation'], R.echoSeverDc, 'weak'), 'exit', { effects: { text: T('w6.echo.sever.ok') } }),
+      // второй подход: нить — тоже код терминала (взлом / техника)
+      opt('code', T('w6.echo.sever.code'), check(['hacking', 'tech'], R.echoCodeDc, 'weak'), 'exit', { effects: { text: T('w6.echo.sever.code.ok') } }),
       // spirit-talk: она сама говорит, где точка разрыва (СЛ −3)
-      flagOpt('echo', 'spirit-talk', check(['judge', 'meditation'], 14, 'late'), 'exit'),
+      flagOpt('echo', 'spirit-talk', check(['judge', 'meditation'], R.echoSeverDc - 3, 'weak'), 'exit'),
     ], { location: 'kiberspeys' }), 'exit'),
-    onward('late', T('w6.echo.sever.fail'), T('w6.echo.obj.exit'), 'done', { flags: ['echo-lost'] }),
+    onward('weak', T('w6.echo.sever.fail'), T('w6.echo.obj.exit'), 'exit', { flags: ['echo-weak'] }),
+    // проигран бой с охраной — не успели (без c14)
+    onward('late', T('w6.echo.sever.late'), T('w6.echo.obj.exit'), 'done', { flags: ['echo-lost'] }),
     // c14 «Последнее слово» играет на входе (cine-hooks: kiberspeys -> stage:w6-echo/exit) и ставит echo-* сам; без сцены — кнопки
     st('exit', T('w6.echo.obj.exit'), choice([
       opt('freed', C14_OPT('pull'), null, null, { effects: { flags: ['echo-freed'], text: T('w6.echo.res.freed') } }),
       opt('ended', C14_OPT('cut'), null, null, { effects: { flags: ['echo-ended'], text: T('w6.echo.res.ended') } }),
-      opt('stay', C14_OPT('stay'), null, null, { effects: { flags: ['echo-freed', 'echo-stay-cost'], text: T('w6.echo.res.freed') } }),
+      opt('stay', C14_OPT('stay'), null, null, { requires: { notFlag: 'echo-weak' }, effects: { flags: ['echo-freed', 'echo-stay-cost'], text: T('w6.echo.res.freed') } }),
     ], { location: 'kiberspeys' }), 'done'),
   ],
   { xp: 1100, items: [{ item: 'rare-parts', n: 2 }] },
@@ -401,9 +411,9 @@ export const W6_TOPICS = {
 export const W6_EVE_MODS = [
   { flag: 'herd-led', waves: ['w-eve-1'], allies: ['wolf-1-grey-l16'], text: 'Стая Лайки: волк на валу' },
   { flag: 'herd-sold', waves: ['w-eve-1'], addEnemies: ['scv-vet-l16'], text: 'Мусорщик со свалки: помнит молодняк' },
-  { flag: 'echo-freed', waves: ['w-eve-3'], hpPct: R.eveHpPct, text: 'Фёкла слышит дождь: Судья слабее' },
-  { flag: 'trial-won', waves: ['w-eve-3'], hpPct: R.eveHpPct, text: 'Процесс закрыт: Судья слабее' },
-  { flag: 'echo-lost', waves: ['w-eve-3'], hpPct: R.eveLostHpPct, addEnemies: ['cs-null-walker-l18'], text: 'Скрилет Копейка у Судьи по правую руку' },
+  { flag: 'echo-freed', waves: ['w-eve-3'], hpPct: R.eveHpPct, hpOnly: R.eveJudge, text: 'Фёкла слышит дождь: Судья слабее' },
+  { flag: 'trial-won', waves: ['w-eve-3'], hpPct: R.eveHpPct, hpOnly: R.eveJudge, text: 'Процесс закрыт: Судья слабее' },
+  { flag: 'echo-lost', waves: ['w-eve-3'], hpPct: R.eveLostHpPct, hpOnly: R.eveJudge, addEnemies: ['cs-null-walker-l18'], text: 'Скрилет Копейка у Судьи по правую руку' },
 ];
 // R3: реплики в затишьях mq4-eve (rest-N): Фёкла (rest-2), Гроздь (rest-3)
 export const W6_EVE_LINES = [
