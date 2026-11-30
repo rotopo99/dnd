@@ -599,8 +599,8 @@ function drawActionBar(ctx, S) {
       const f1 = fitLabel(ctx, btn.label, btn.w - 20, 'bold 12px monospace', 1, 11);
       if (!f1.cut) text(ctx, f1.lines[0], cx, btn.y + 10, col, f1.font, 'center');
       else { // two lines under the key / «Б» corner marks use the full width
-        const f = fitLabel(ctx, btn.label, btn.w - 8, 'bold 12px monospace', 2, 10);
-        f.lines.forEach((l, i) => text(ctx, l, cx, btn.y + 11 + i * (f.px + 1), col, f.font, 'center'));
+        const f = fitLabel(ctx, btn.label, btn.w - 8, 'bold 11px monospace', 2, 9);
+        f.lines.forEach((l, i) => text(ctx, l, cx, btn.y + 12 + i * (f.px + 1), col, f.font, 'center'));
       }
     }
     else if (lines.length === 1) text(ctx, lines[0], cx, btn.y + 18, col, AB_FONT, 'center');
@@ -608,7 +608,9 @@ function drawActionBar(ctx, S) {
       text(ctx, fit(ctx, lines[0], btn.w - 12, AB_FONT), cx, btn.y + 12, col, AB_FONT, 'center');
       text(ctx, fit(ctx, lines.slice(1).join(' '), btn.w - 12, AB_FONT), cx, btn.y + 27, col, AB_FONT, 'center');
     }
-    text(ctx, fit(ctx, btn.sub, btn.w - 8, '12px monospace'), cx, btn.y + btn.h - (btn.h < 56 ? 14 : 15), btn.disabled ? C['3'] : btn.a.cost ? C.b : C['4'], '12px monospace', 'center');
+    let sf = fitLabel(ctx, btn.sub, btn.w - 6, '12px monospace', 1, btn.h < 56 ? 10 : 12); // «без ЭНР · 1/1» in a narrow lower-row card
+    if (sf.cut && btn.sub.includes(' · ')) sf = fitLabel(ctx, btn.sub.split(' · ').slice(1).join(' · '), btn.w - 6, '12px monospace', 1, 10); // uses only; the cost is in the card
+    text(ctx, sf.lines[0], cx, btn.y + btn.h - (btn.h < 56 ? 13 : 15), btn.disabled ? C['3'] : btn.a.cost ? C.b : C['4'], sf.font, 'center');
     if (btn.key) text(ctx, btn.key, btn.x + 4, btn.y + 2, btn.disabled ? C['3'] : C.a, '12px monospace');
     if (btn.a.action === 'bonus') text(ctx, t('battle.bonusTag'), btn.x + btn.w - 4, btn.y + 2, btn.disabled ? C['3'] : C.j, '12px monospace', 'right');
   }

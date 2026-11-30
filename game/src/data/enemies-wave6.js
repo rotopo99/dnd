@@ -29,16 +29,16 @@ const X = (type, L, tag, hpK = 1, dmgK = 1, hit = 0) => {
 const list = [
   // w6-herd: the night by the wolf trail — three robo-wolves of the pack range
   enc('enc-w6-wolves', 'Гон: волки у стоянки', 5, null, ['vonyuchka'],
-    [W('wolf-1-grey', 5, 'wolf-grey', 'specialist', 1.5, 5.0, 6), W('wolf-4-howler', 5, 'wolf-howl', 'specialist', 1.3, 2.5, 5), W('wolf-1-grey', 5, 'wolf-grey', 'specialist', 1.5, 5.0, 6)]),
+    [W('wolf-1-grey', 5, 'wolf-grey', 'specialist', 1.5, 5.0, 7), W('wolf-4-howler', 5, 'wolf-howl', 'specialist', 1.3, 2.5, 6), W('wolf-1-grey', 5, 'wolf-grey', 'specialist', 1.5, 5.0, 7)]),
   // w6-honor: the hall breaks into a brawl — marauders who came «to watch»
   enc('enc-w6-hall', 'Суд чести: драка в зале', 4, null, ['slavotech'],
-    [W('gang-thug', 4, 'hall-brute', 'grunt', 2.5, 5.0, 6), W('gang-thug', 4, 'hall-brute', 'grunt', 2.5, 5.0, 6), W('gang-thug', 4, 'hall-brute', 'grunt', 2.5, 5.0, 6)]),
+    [W('gang-thug', 4, 'hall-brute', 'grunt', 2.5, 6.0, 7), W('gang-thug', 4, 'hall-brute', 'grunt', 2.5, 6.0, 7), W('gang-thug', 4, 'hall-brute', 'grunt', 2.5, 6.0, 7)]),
   // w6-honor: the trial by blade, one on one with the Brotherhood's champion
-  enc('enc-w6-duel', 'Испытание клинком', 4, 'tinBrotherhood', ['slavotech'], [W('tin-blade-master', 4, 'duel', 'miniboss', 2.4, 5.0, 7)]),
+  enc('enc-w6-duel', 'Испытание клинком', 4, 'tinBrotherhood', ['slavotech'], [W('tin-blade-master', 4, 'duel', 'miniboss', 2.4, 5.5, 8)]),
   // w6-harvest: the alarm — four Party androids of the warehouse guard
   enc('enc-w6-guard', 'Склад Гидропоники: охрана', 6, 'aiParty', ['gidroponika'],
-    [W('ai-patrol', 6, 'android-guard', 'specialist', 1.1, 2.5, 3), W('ai-patrol', 6, 'android-guard', 'specialist', 1.1, 2.5, 3),
-      W('ai-laser-trooper', 6, 'android-laser', 'specialist', 1.1, 2.0, 3), W('ai-laser-trooper', 6, 'android-laser', 'specialist', 1.1, 2.0, 3)]),
+    [W('ai-patrol', 6, 'android-guard', 'specialist', 1.1, 3.0, 5), W('ai-patrol', 6, 'android-guard', 'specialist', 1.1, 3.0, 5),
+      W('ai-laser-trooper', 6, 'android-laser', 'specialist', 1.1, 2.0, 5), W('ai-laser-trooper', 6, 'android-laser', 'specialist', 1.1, 2.0, 5)]),
   // w6-echo: the Judge's guard at Fyokla's terminal — three leech daemons and a null walker (spec §1.6)
   enc('enc-w6-echo', 'Эхо: охрана терминала', 13, 'cult', ['kiberspeys'],
     [X('cs-leech-daemon', 13, 'leech', 0.8, 1.0, 0), X('cs-leech-daemon', 13, 'leech', 0.8, 1.0, 0), X('cs-leech-daemon', 13, 'leech', 0.8, 1.0, 0), X('cs-null-walker', 13, 'null', 0.8, 1.0, 0)]),
