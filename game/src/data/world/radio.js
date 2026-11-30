@@ -19,6 +19,7 @@
 // prio (0–100, больше — раньше), once (true = один раз за игру), cd (кулдаун, дней; по умолч. RADIO.rules.cooldownDays).
 
 import { RADIO_WAVE5 } from './consequences-wave5.js';
+import { RADIO_WAVE6 } from './consequences-wave6.js';
 
 export const RADIO = {
   station: { id: 'golos-pustoshey', name: 'Голос Пустошей', freq: 'FM 66,6 «когда повезёт»' },
@@ -251,3 +252,5 @@ A('rd-meta-5', ['Если вы теряете сигнал — это норма
 A('rd-meta-6', ['Следующая песня посвящается всем, кто пережил ЭВК, и тем, кто пережил ЭВК, а потом оказался в Коррупция-Сити.'], { tone: 'dedication' });
 // ============================================================ content-wave5.md: rd-w5-* (по строке на квест; данные — consequences-wave5.js)
 RADIO.news.push(...RADIO_WAVE5);
+// content-wave6.md: rd-w6-* (данные — consequences-wave6.js)
+RADIO.news.push(...RADIO_WAVE6);

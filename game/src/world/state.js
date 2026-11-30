@@ -29,6 +29,7 @@ import { romanceDeed } from './romance.js';
 import { coopCount } from './coop.js';
 import { W3_COUNTERS, WAVE3_RULES as W3R } from '../data/world/quests-wave3.js';
 import { W5_COUNTERS } from '../data/world/quests-wave5.js';
+import { W6_COUNTERS } from '../data/world/quests-wave6.js';
 import { CINE_RULES } from '../data/cinematics/index.js';
 import { dossierPoints } from './dossier.js';
 
@@ -354,7 +355,7 @@ export function requiresOk(save, req, data = GAME_DATA) {
 
 /** content-wave3.md: a counter of W3_COUNTERS — base + Σ plus − Σ minus over the set flags, clamped to [min, max]. */
 export function counterValue(save, id) {
-  const c = W3_COUNTERS[id] || W5_COUNTERS[id]; // content-wave5: census clues, edict verses
+  const c = W3_COUNTERS[id] || W5_COUNTERS[id] || W6_COUNTERS[id]; // content-wave5: census clues, edict verses; wave 6: nodes, rounds
   if (!c) return 0;
   const f = save?.flags || {};
   let v = c.base || 0;

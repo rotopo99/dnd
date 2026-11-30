@@ -29,6 +29,8 @@ export const DOSSIER = [
   // content-wave5.md §3: свидетели «не лучшего, но честного» (Рябов / Грош / Иволга) и пережившие бурю в Свободе
   { id: 'w5-witness', any: ['ryabov-defect', 'crown-destroyed', 'recruit-saved'], pts: 1, text: 'w5.dossier.witness' },
   { id: 'w5-choir', flag: 'storm-diverted', pts: 1, text: 'w5.dossier.choir' },
+  // content-wave6.md R2: «Книга выплат» — гроссбух Генерала дошёл до Кремля или до эфира
+  { id: 'w6-ledger', any: ['ledger-leaked', 'ledger-delivered'], pts: 1, text: 'w6.dossier.ledger' },
 ];
 // §5 напарники-свидетели: в отряде и лояльность ≥ minLoy → +pts
 export const DOSSIER_WITNESSES = [

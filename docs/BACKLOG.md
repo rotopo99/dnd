@@ -27,7 +27,7 @@
 - [ ] Замер вклада каждого таланта и примочки парной заменой
 
 ## Долги мира v1.0 (по ревью)
-- [ ] Мировые флаги без эффекта: `hidden-quests`, `stop-fight`, `blackmail`, `camera-off`, `hide-item`, `rumors`, `lore-hint`, `beast-talk`, `spirit-talk`, `mutant-kin` (частично), `hazard-sense`, `ancient-tech`, `judge-eye`, `officialese`, `archives`, `craft-grenade`, `voice-mimic`, `booze-immune`, `faction-legend`, `noble-gesture`, `auto-specialty`, `prophetic-dream`, `telekinesis`, `any-weapon`; проверить `challenge-forgive`, `rep-mult`, `blame-shift`; `map-memory` — бонус Анализа к загадкам
+- [ ] Мировые флаги без эффекта: `mutant-kin` (частично), `auto-specialty`; проверить `challenge-forgive`, `rep-mult`, `blame-shift`; `map-memory` — бонус Анализа к загадкам. (content-wave6: 22 флага получили опции в квестах `w6-*` и c14.)
 - [ ] Примочки без мирового эффекта: `mutate-on-rest`, `badge-entry` (частично), `storm-ward`, `judge-code` (частично)
 - [ ] Предметы в бою (граната) — нужна поддержка в движке
 - [x] Палитра Киберспейса (арт), ночной переход — визуально

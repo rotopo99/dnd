@@ -87,6 +87,7 @@ export const HERO_MODELS = {
       { re: '^boss-lis-9-(tail|full)(-|$)', model: 'fox', scale: 1.6 },                               // Лис-9 «Хвост» (boss)
       { re: '^lis-sentry(-|$)', model: 'fox' },                                                       // «Лис-0» sentry
       { re: '^(boss-)?wolf-\\d', body: ['beast'], model: 'wolf' },                         // Warprom «Волк» robo-wolves
+      { re: '^w6-wolf-', body: ['beast'], model: 'wolf' }, { re: '^w6-android-', model: 'android' }, // content-wave6: herd wolves, Party warehouse androids
       { re: '(^|-)drone($|-)', body: ['drone'], model: 'drone' },                           // drone, lis-drone, ai-kill-drone, agro-drone-swarm
       // QA v44 L4: mutants are clearly green (rule tint overrides the model's skin list); human brutes keep the model tints
       { re: '^(mutz|mutr)-', body: ['humanoid', 'beast'], model: 'brute', tint: { skin: ['j', 'j', 'k'] } }, // mutants

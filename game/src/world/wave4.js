@@ -24,13 +24,14 @@ import { BOSS_PHASES } from '../data/enemies-v4.js';
 import { skillCheck } from '../rules/skills.js';
 import { memberUnit } from './state.js';
 import { w5EveMods, w5DoorLine, w5EveLines } from './wave5.js'; // content-wave5 R1–R4: bread / crown / proxy rows, Zoya & Zarya lines
+import { w6EveMods, w6EveLines } from './wave6.js'; // content-wave6 R1/R3: Laika's wolf, the Judge weaker / stronger, Fyokla / Grozd lines
 
 const f = (save, k) => !!save?.flags?.[k];
 
 export function eveMods(save, encId) {
   if (!EVE_WAVES.includes(encId)) return [];
   const not = (m) => [].concat(m.notFlag || []).some((k) => f(save, k));
-  return [...w5EveMods(encId), ...EVE_MODS].filter((m) => f(save, m.flag) && !not(m) && (!m.waves || m.waves.includes(encId)));
+  return [...w6EveMods(encId), ...w5EveMods(encId), ...EVE_MODS].filter((m) => f(save, m.flag) && !not(m) && (!m.waves || m.waves.includes(encId)));
 }
 
 const baseOf = (e) => (typeof e === 'string' ? e : e?.enemy || e?.id);
@@ -193,6 +194,6 @@ export function eveInterlude(save, qid, sid) {
   if (own) out.push({ text: I.bark[own], color: 'j' });
   else if (I.barkAny && party.length) out.push({ text: `${npcName(party[0])}: ${I.barkAny}`, color: 'j' });
   if (I.wall) out.push({ text: I.wall, color: '5' });
-  out.push(...w5EveLines(save, Number(m[1])));
+  out.push(...w5EveLines(save, Number(m[1])), ...w6EveLines(save, Number(m[1])));
   return out;
 }

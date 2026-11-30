@@ -19,6 +19,7 @@ import { WAVE1_TEXT } from './wave1-ui.js';
 import { WAVE3_TEXT } from './wave3-ui.js';
 import { WAVE4_TEXT } from './wave4-ui.js';
 import { WAVE5_TEXT } from './wave5.js';
+import { WAVE6_TEXT } from './wave6.js';
 import { CINE_TEXT } from './cine.js';
 
 const ru = {
@@ -895,6 +896,7 @@ Object.assign(ru, CINE_TEXT); // cinematics.md: the cinematic player
 Object.assign(ru, WAVE1_TEXT); // content-wave1.md: radio, finds, secrets, delayed news, timers
 Object.assign(ru, WAVE4_TEXT); // content-wave4.md: dossier, «Последняя ночь», the door
 Object.assign(ru, WAVE5_TEXT); // content-wave5.md: midgame quests (writer: w5.<quest>.<step>)
+Object.assign(ru, WAVE6_TEXT); // content-wave6.md: levels 4–6 / 13+ quests (writer: w6.<quest>.<step>)
 Object.assign(ru, WAVE3_TEXT); // content-wave3.md: Liza's door, rel toasts, Harmony supply
 
 export const t = (key) => ru[key] ?? PROLOGUE[key] ?? key;

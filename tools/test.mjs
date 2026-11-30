@@ -5644,7 +5644,7 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
 
 // ---------------------------------------------------------------- cinematics.md: scene graph runner, timer -> silence, QTE branches, writes
 {
-  const { CINEMATICS } = await import('../game/src/data/cinematics/index.js');
+  const { CINEMATICS, CINE_RULES } = await import('../game/src/data/cinematics/index.js');
   const CN = await import('../game/src/world/cine.js');
   const HK = await import('../game/src/world/cine-hooks.js');
   const st = await import('../game/src/world/state.js');
@@ -5668,8 +5668,9 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     return { R, save };
   };
 
-  test('cine: 13 scene graphs are valid (refs, silence in every choice, reachability, frames / clips / emotions)', () => {
-    assert.equal(Object.keys(CINEMATICS).length, 13); // content-wave5: c13 «Расписание» (hardCap 13, director 2026-11-26)
+  test('cine: 14 scene graphs are valid (refs, silence in every choice, reachability, frames / clips / emotions)', () => {
+    assert.equal(Object.keys(CINEMATICS).length, 14); // content-wave6: c14 «Последнее слово» (hardCap 14, director 2026-11-30)
+    assert.equal(CINE_RULES.pacing.hardCap, Object.keys(CINEMATICS).length);
     for (const d of Object.values(CINEMATICS)) assert.deepEqual(CN.validateCine(d), [], d.id);
     const bad = { id: 'x', start: 'a', cast: {}, beats: { a: { choice: { opts: [{ id: 'o', next: 'nope' }, { id: 'p', next: 'a' }] } }, z: { end: { result: 'r' } } } };
     const e = CN.validateCine(bad).join('\n');
@@ -5685,7 +5686,9 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
       { 'fin-admin-order': true, 'kuksius-helped': true }, { 'fin-admin-scrap': true, 'truth-harmony-public': true }, { 'fin-lox9': true }, { 'fin-vessel': true }, { 'fin-vessel': true, 'lox-dead': true },
       { 'fin-closed': true, 'fin-lox-leave': true, 'dawn-known': true },
       // content-wave5: c13 by the w3-apology outcome (disp-live / disp-off / none) and the fieldwork tech flag
-      { 'disp-off': true }, { 'disp-off': true, 'w5-sched-tech': true }, { 'w5-sched-tech': true }];
+      { 'disp-off': true }, { 'disp-off': true, 'w5-sched-tech': true }, { 'w5-sched-tech': true },
+      // content-wave6: c14 — Fyokla's extra lines with the party world flag spirit-talk (cine.js reads party world flags too)
+      { 'spirit-talk': true }];
     for (const d of Object.values(CINEMATICS)) {
       const seen = new Set();
       for (let run = 0; run < 240; run++) {
@@ -6471,11 +6474,11 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
   const { COMPANIONS: CR } = await import('../game/src/data/companions.js');
   const { ORIGINS: OR } = await import('../game/src/data/world/origins.js');
   const { PLAYABLE_RACES } = await import('../game/src/data/index.js');
-  const story = Object.values(QR).filter((q) => q.giver && (q.key || q.personal || q.wave1 || q.wave2 || q.wave3 || q.wave5));
+  const story = Object.values(QR).filter((q) => q.giver && (q.key || q.personal || q.wave1 || q.wave2 || q.wave3 || q.wave5 || q.wave6));
   // intentional locks: a personal quest of a companion whose faction is hostile starts on recruitment (world/companions.js
   // recruit) — needs a recruit path (conditions or alt) without a reputation condition
   const recruitPath = (npc) => { const r = CR[npc]?.recruit; return !!r && [r.conditions, r.alt].some((p) => p?.length && p.every((c) => c.kind !== 'rep')); };
-  test('qa42 M1: every key / personal / wave 1–3 / wave 5 quest giver offers it to every race × origin (or a documented recruit path)', () => {
+  test('qa42 M1: every key / personal / wave 1–3 / wave 5–6 quest giver offers it to every race × origin (or a documented recruit path)', () => {
     const miss = [];
     for (const race of PLAYABLE_RACES) for (const o of Object.values(OR)) {
       if (o.races && !o.races.includes(race)) continue;
@@ -6961,7 +6964,7 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     assert.ok(ids().includes('go'));
     assert.equal(st.counterValue(s, 'w5-census-clues'), 1);
   });
-  test('wave5 c13: storm stage queues c13 once (needQuest), c13-done -> back; 13 scenes, hardCap 13', () => {
+  test('wave5 c13: storm stage queues c13 once (needQuest), c13-done -> back', () => {
     const s = mk(); QS.startQuest(s, 'w5-schedule');
     assert.ok(!HK.cinesAt(s, 'stage:w5-schedule/storm').length, 'not before the storm stage');
     s.quests['w5-schedule'].stage = 'storm';
@@ -6969,7 +6972,6 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     assert.equal(HK.cineResultStage('w5-schedule', 'storm', 'c13-done'), 'back');
     s.flags['cine-seen:c13-schedule'] = true;
     assert.deepEqual(HK.cinesAt(s, 'stage:w5-schedule/storm'), []);
-    assert.equal(Object.keys(CINEMATICS).length, 13);
   });
   test('wave5 R3/§3: zz-peace lifts the Zoya / Zarya hard pair; dossier rows +1 / +1, cap stays 12', () => {
     const s = mk(); st.recruit(s, 'zoya-klyk');
@@ -6988,6 +6990,194 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     assert.ok(e.vendors.some((v) => v.npc === 'ag-pomol' && v.mult > 1));
     assert.ok(CW['w5-bread'].shared.vendors.some((v) => v.npc === 'ag-pomol' && v.mult < 1));
     assert.ok(CQX.epilogueSlides(mk({ 'bread-burned': true })).some((x) => x.id === 'epi-bread-burned'));
+  });
+}
+// ---------------------------------------------------------------- content-wave6.md: eight quests (ур. 4–6, 8–9, 13+), dead world flags, R1–R3, c14
+{
+  const st = await import('../game/src/world/state.js');
+  const QS = await import('../game/src/world/quests.js');
+  const CQX = await import('../game/src/world/consequences.js');
+  const DS = await import('../game/src/world/dossier.js');
+  const HK = await import('../game/src/world/cine-hooks.js');
+  const CN = await import('../game/src/world/cine.js');
+  const W4 = await import('../game/src/world/wave4.js');
+  const W6 = await import('../game/src/world/wave6.js');
+  const fs = await import('node:fs');
+  const { QUESTS: QW, ENCOUNTERS: EW, LOCATIONS: LW, QUEST_TURNIN: TW } = await import('../game/src/world/data.js');
+  const { NPCS: NW } = await import('../game/src/data/npcs.js');
+  const { CONSEQUENCES: CW } = await import('../game/src/data/world/consequences.js');
+  const W6Q = await import('../game/src/data/world/quests-wave6.js');
+  const W6C = await import('../game/src/data/world/consequences-wave6.js');
+  const { WAVE6_TEXT } = await import('../game/src/data/text/wave6.js');
+  const { CINEMATICS, CINE_RULES } = await import('../game/src/data/cinematics/index.js');
+  const { DOSSIER } = await import('../game/src/data/world/dossier.js');
+  const { ITEMS: IW } = await import('../game/src/data/index.js');
+  const { TALENTS } = await import('../game/src/data/talents.js');
+  const mk = (flags = {}, lvl = 15, o = {}) => { const s = st.newSave({ name: 'T', race: o.race || 'human', cls: 'ranger', path: null, origin: o.origin || 'pirates', alignment: 'good', anyStat: null, talents: [] }); Object.assign(s.flags, { 'prologue-done': true }, flags); s.hero.level = lvl; s.hero.credits = o.credits ?? 500; return s; };
+  const W6L = W6Q.QUESTS_WAVE6;
+  // spec §3: the 22 world flags of talents / backgrounds that had no effect; each now gates an option of a wave-6 quest (or c14)
+  const DEAD = ['beast-talk', 'hazard-sense', 'lore-hint', 'rumors', 'noble-gesture', 'stop-fight', 'faction-legend', 'any-weapon', 'camera-off', 'telekinesis', 'hide-item',
+    'booze-immune', 'hidden-quests', 'archives', 'officialese', 'voice-mimic', 'blackmail', 'craft-grenade', 'spirit-talk', 'judge-eye', 'prophetic-dream', 'ancient-tech'];
+  const talentOf = {}; for (const tl of Object.values(TALENTS)) for (const w of tl.world || []) if (w.worldFlag && !talentOf[w.worldFlag]) talentOf[w.worldFlag] = tl.id;
+  const giveFlag = (s, wf) => { s.hero.talents.push(talentOf[wf]); };
+  const goalsOf = (q) => q.stages.flatMap((sg) => [sg.goal, ...(sg.goal.options || []).map((o) => o.goal)]).filter(Boolean);
+  const optsOf = (q) => q.stages.flatMap((sg) => (sg.goal.options || []).map((o) => ({ sg, o })));
+  test('wave6: 8 quests, unique ids, existing NPCs / encounters / nodes / items / stages, ≥ 3 outcomes with turn-in and consequences', () => {
+    assert.equal(W6L.length, 8);
+    for (const q of W6L) {
+      assert.equal(QW[q.id], q, `${q.id} registered (no id clash)`);
+      assert.ok(NW[q.giver] && LW[NW[q.giver].location], `${q.id}: giver ${q.giver}`);
+      for (const g of goalsOf(q)) {
+        if (g.encounter) assert.ok(EW[g.encounter], `${q.id}: ${g.encounter}`);
+        if (g.npc) assert.ok(NW[g.npc], `${q.id}: ${g.npc}`);
+        if (g.location) assert.ok(LW[g.location], `${q.id}: ${g.location}`);
+        if (g.onFail) assert.ok(q.stages.some((x) => x.id === g.onFail) || q.stages.some((x) => (x.goal.options || []).some((o) => o.id === g.onFail)), `${q.id}: onFail ${g.onFail}`);
+      }
+      for (const sg of q.stages) { if (sg.goal.location) assert.ok(LW[sg.goal.location], `${q.id}/${sg.id}: ${sg.goal.location}`); for (const n of [sg.next, ...(sg.goal.options || []).map((o) => o.next)]) if (n && n !== 'done') assert.ok(q.stages.some((x) => x.id === n), `${q.id}/${sg.id}: next ${n}`); }
+      for (const { o } of optsOf(q)) for (const it of o.effects?.items || []) assert.ok(IW[it.item], `${q.id}: item ${it.item}`);
+      for (const it of q.rewards.items || []) assert.ok(IW[it.item], `${q.id}: item ${it.item}`);
+      assert.ok(q.outcomeBy.length >= 3, q.id);
+      for (const o of q.outcomeBy) { assert.ok(CW[q.id][o.key], `${q.id}: consequences ${o.key}`); assert.ok(TW[q.id].lines[o.key], `${q.id}: turn-in ${o.key}`); }
+    }
+    for (const id of Object.keys(W6Q.QUESTS_WAVE6_MAP)) assert.equal(Object.keys(QW).filter((k) => k === id).length, 1);
+  });
+  test('wave6 text: every key the quests / consequences read resolves in the writer file (no raw w6.* keys)', () => {
+    const keys = [...W6Q.W6_KEYS_USED, ...W6C.W6_CQ_KEYS];
+    assert.ok(keys.length > 200, `keys ${keys.length}`);
+    assert.deepEqual(keys.filter((k) => WAVE6_TEXT[k] == null), []);
+    const raw = JSON.stringify([W6L, W6C.CONSEQUENCES_WAVE6, W6C.EPILOGUE_WAVE6, W6C.RADIO_WAVE6, W6Q.QUEST_TURNIN_WAVE6, W6Q.W6_TOPICS, W6Q.W6_EVE_LINES]).match(/"w6\.[a-z]+\.[a-z0-9.-]+"/g);
+    assert.equal(raw, null, `raw keys ${raw}`);
+    assert.ok(!JSON.stringify(W6L).includes('{n}'), 'no raw {n} in stage texts / notes');
+    assert.ok(DOSSIER.every((r) => !r.text || !r.text.startsWith('w6.') || WAVE6_TEXT[r.text]));
+  });
+  test('wave6 flags: every flag a wave-6 quest / consequence / c14 sets is read somewhere, every flag it reads is set', () => {
+    const sets = new Map(), reads = new Set();
+    const set = (f, w) => { if (!sets.has(f)) sets.set(f, w); };
+    const walkReq = (r) => {
+      if (!r || typeof r !== 'object') return;
+      for (const k of ['flag', 'notFlag']) if (typeof r[k] === 'string') reads.add(r[k]);
+      for (const f of r.flags || []) reads.add(f);
+      for (const x of r.any || []) walkReq(x);
+      walkReq(r.not);
+      if (r.ctr) for (const f of Object.keys(W6Q.W6_COUNTERS[r.ctr.id]?.plus || {})) reads.add(f);
+    };
+    for (const q of W6L) {
+      for (const o of q.outcomeBy) for (const f of o.all) reads.add(f);
+      for (const c of q.rewardCut || []) reads.add(c.flag);
+      for (const sg of q.stages) {
+        walkReq(sg.requires);
+        for (const n of sg.notes || []) walkReq(n.requires);
+        for (const f of sg.effects?.flags || []) set(f, `${q.id}/${sg.id}`);
+        for (const g of goalsOf(q)) for (const e of g.easeBy || []) reads.add(e.flag || e);
+        for (const o of sg.goal.options || []) { walkReq(o.requires); for (const f of o.effects?.flags || []) set(f, `${q.id}/${sg.id}/${o.id}`); }
+      }
+    }
+    const scan = (o) => { if (!o || typeof o !== 'object') return; if (o.on?.flag) for (const f of Object.keys(o.on.flag)) set(f, 'c14'); for (const v of Object.values(o)) scan(v); };
+    scan(CINEMATICS['c14-last-word'].beats);
+    const src = [];
+    const walkDir = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = `${d}/${f.name}`; if (f.isDirectory()) walkDir(p); else if (p.endsWith('.js') && !/quests-wave6|consequences-wave6|c14-last-word|text\//.test(p)) src.push(fs.readFileSync(p, 'utf8')); } };
+    walkDir('game/src');
+    const all = src.join('\n');
+    const consumers = JSON.stringify([W6Q.W6_TOPICS, W6Q.W6_EVE_MODS, W6Q.W6_EVE_LINES, W6Q.QUEST_TURNIN_WAVE6, W6C.EPILOGUE_WAVE6, W6C.RADIO_WAVE6]);
+    const dead = [...sets].filter(([f]) => !reads.has(f) && !consumers.includes(`"${f}"`) && !all.includes(`'${f}'`)).map(([f, w]) => `${f} (${w})`);
+    assert.deepEqual(dead, [], `flags set, never read: ${dead.join(', ')}`);
+    const known = (f) => sets.has(f) || all.includes(`'${f}'`);
+    const orphan = [...reads].filter((f) => !known(f));
+    assert.deepEqual(orphan, [], `flags read, never set: ${orphan.join(', ')}`);
+  });
+  test('wave6 §3: each of the 22 dead world flags gates a real option (hidden without it, shown with a talent that grants it)', () => {
+    const gated = new Map();
+    for (const q of W6L) for (const sg of q.stages) {
+      for (const o of sg.goal.options || []) if (o.requires?.worldFlag) gated.set(o.requires.worldFlag, [...(gated.get(o.requires.worldFlag) || []), `${q.id}/${sg.id}/${o.id}`]);
+      for (const n of sg.notes || []) if (n.requires?.worldFlag) gated.set(n.requires.worldFlag, [...(gated.get(n.requires.worldFlag) || []), `${q.id}/${sg.id}/note`]);
+    }
+    assert.deepEqual(DEAD.filter((f) => !gated.has(f)), [], 'flags without an option');
+    for (const f of DEAD) assert.ok(talentOf[f], `${f}: a talent grants it`);
+    // with / without: the herd storm step shows «Чутьё опасности» only with the flag; the plain options stay
+    const s = mk({}, 5); QS.startQuest(s, 'w6-herd'); s.quests['w6-herd'].stage = 'storm';
+    const ids = () => QS.availableOptions(s, QS.slots(s, 'w6-herd')[0]).map((o) => o.id);
+    assert.deepEqual(ids(), ['storm', 'alt']);
+    giveFlag(s, 'hazard-sense');
+    assert.deepEqual(ids(), ['storm', 'alt', 'f-hazard-sense']);
+    // backlog line: none of these flags is listed as «без эффекта» any more
+    const line = fs.readFileSync('docs/BACKLOG.md', 'utf8').split('\n').find((l) => l.includes('Мировые флаги без эффекта')) || '';
+    assert.deepEqual(DEAD.filter((f) => line.includes(`\`${f}\``) && !/^- \[x\]/.test(line)), [], 'backlog still lists wired flags');
+  });
+  test('wave6 levels: each quest is hidden one level below and offered at its level', () => {
+    for (const q of W6L) {
+      assert.ok(!QS.questsOffered(mk({}, q.level - 1), q.giver).some((x) => x.id === q.id), `${q.id} < ${q.level}`);
+      assert.ok(QS.questsOffered(mk({}, q.level), q.giver).some((x) => x.id === q.id), `${q.id} at ${q.level}`);
+    }
+  });
+  // every resolution of every quest is reachable by random walks (random rolls, random world flags) — no softlock on the way
+  let seed = 61;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  function walk(s, qid) {
+    for (let i = 0; i < 80; i++) {
+      const q = s.quests[qid];
+      if (q.state !== 'active') return q.state === 'done' ? q.outcome : 'failed';
+      const sl = QS.slots(s, qid).filter((x) => !x.locked);
+      assert.ok(sl.length, `${qid}/${q.stage}: no slots`);
+      const x = sl[Math.floor(rnd() * sl.length)], g = x.goal;
+      if (x.kind === 'choice') { const ids = QS.availableOptions(s, x).map((o) => o.id); assert.ok(ids.length, `${qid}/${x.stage.id}: no options`); QS.chooseOption(s, x, ids[Math.floor(rnd() * ids.length)], GAME_DATA); continue; }
+      if (g.kind === 'talk') QS.onTalk(s, g.npc, GAME_DATA);
+      else if (g.kind === 'reach') QS.onArrive(s, g.location, GAME_DATA);
+      else if (g.kind === 'battle') { if (rnd() < 0.7) QS.onBattleWon(s, g.encounter, g.location, GAME_DATA); else QS.failSlot(s, x, GAME_DATA); }
+      else if (g.kind === 'check') { if (rnd() < 0.5) QS.completeSlot(s, x, GAME_DATA); else QS.failSlot(s, x, GAME_DATA); }
+      else if (g.kind === 'pay') { s.hero.credits -= g.credits; QS.completeSlot(s, x, GAME_DATA); }
+      else QS.completeSlot(s, x, GAME_DATA);
+    }
+    throw new Error(`${qid}: not finished (stage ${s.quests[qid].stage})`);
+  }
+  test('wave6: every quest is completable by every resolution (random walks, with and without world flags; never failed)', () => {
+    for (const q of W6L) {
+      const got = new Set();
+      for (let k = 0; k < 400; k++) {
+        const s = mk(k % 3 === 0 ? { 'bread-burned': true } : {}, q.level, { credits: k % 5 === 0 ? 0 : 500 });
+        if (k % 2) for (const f of DEAD) if (rnd() < 0.5) giveFlag(s, f);
+        if (k % 7 === 0) s.hero.items['proxy-capacitor'] = 1;
+        QS.startQuest(s, q.id);
+        const o = walk(s, q.id);
+        assert.notEqual(o, 'failed', `${q.id} failed`);
+        assert.equal(q.outcomeBy.filter((x) => x.all.every((f) => s.flags[f])).length >= 1, true, `${q.id}: outcome flags`);
+        got.add(o);
+      }
+      assert.deepEqual(q.outcomeBy.map((x) => x.key).filter((k) => !got.has(k)), [], `${q.id}: outcomes reached ${[...got]}`);
+    }
+  });
+  test('wave6 c14: exit stage queues c14 once (needQuest), c14-done ends w6-echo; spirit-talk from a talent branches the scene', () => {
+    const s = mk({}, 13); QS.startQuest(s, 'w6-echo');
+    assert.ok(!HK.cinesAt(s, 'stage:w6-echo/exit').length, 'not before the exit stage');
+    s.quests['w6-echo'].stage = 'exit';
+    assert.deepEqual(HK.cinesAt(s, 'stage:w6-echo/exit'), ['c14-last-word']);
+    s.flags['echo-freed'] = true;
+    QS.cineResult(s, 'c14-done', {}, GAME_DATA, 'c14-last-word');
+    assert.equal(s.quests['w6-echo'].state, 'done');
+    assert.equal(s.quests['w6-echo'].outcome, 'freed');
+    s.flags['cine-seen:c14-last-word'] = true;
+    assert.deepEqual(HK.cinesAt(s, 'stage:w6-echo/exit'), []);
+    assert.equal(CINE_RULES.pacing.hardCap, 14);
+    const R0 = CN.createCine(CINEMATICS['c14-last-word'], { save: mk() });
+    assert.equal(CN.condOk(R0, { flag: 'spirit-talk' }), false);
+    const sv = mk(); giveFlag(sv, 'spirit-talk');
+    assert.equal(CN.condOk(CN.createCine(CINEMATICS['c14-last-word'], { save: sv }), { flag: 'spirit-talk' }), true, 'party world flag read by the scene');
+  });
+  test('wave6 R1–R3: mq4-eve wolf ally / scavenger, the Judge wave ±10%, topics, dossier +1, slides, lull lines', () => {
+    const eve = (flags, enc) => W4.eveSetup(mk(flags), enc, ['a', 'b']);
+    assert.ok(eve({ 'herd-led': true }, 'w-eve-1').allies.includes('wolf-1-grey-l16'));
+    assert.equal(eve({ 'herd-sold': true }, 'w-eve-1').enemies.length, 3);
+    assert.ok(eve({ 'echo-freed': true, 'trial-won': true }, 'w-eve-3').enemies.every((e) => Math.abs(e.hpPct - 0.81) < 1e-9));
+    const lost = eve({ 'echo-lost': true }, 'w-eve-3');
+    assert.ok(lost.enemies.includes('cs-null-walker-l18') && lost.enemies[0].hpPct === 1.1);
+    for (const id of ['wolf-1-grey-l16', 'scv-vet-l16', 'cs-null-walker-l18']) assert.ok(GAME_DATA.ENEMIES[id], id);
+    assert.equal(W6.w6Topics(mk({ 'herd-sold': true }), 'w5-khrip').length, 1);
+    assert.equal(W6.w6Topics(mk({ 'ledger-leaked': true }), 'marta').length, 1);
+    assert.equal(DS.dossierPoints(mk({ 'ledger-leaked': true, 'ledger-delivered': true })) - DS.dossierPoints(mk()), 1);
+    const slides = (f) => CQX.epilogueSlides(mk(f)).map((x) => x.id);
+    for (const [id, f] of [['epi-herd', 'herd-led'], ['epi-ledger', 'ledger-delivered'], ['epi-echo', 'echo-freed'], ['epi-trial', 'trial-won']]) assert.ok(slides({ [f]: true }).includes(id), id);
+    const s = mk({ 'echo-freed': true, 'trial-won': true }); s.quests['mq4-eve'] = { state: 'active', stage: 'rest-2' };
+    assert.ok(W4.eveInterlude(s, 'mq4-eve', 'rest-2').some((l) => l.text === WAVE6_TEXT['w6.echo.bark']));
+    assert.ok(W4.eveInterlude(s, 'mq4-eve', 'rest-3').some((l) => l.text === WAVE6_TEXT['w6.trial.bark']));
   });
 }
 // QA v48 #5: no raw text keys in the battle log / unit cards (t() falls back to the key itself).

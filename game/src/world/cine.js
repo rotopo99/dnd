@@ -17,6 +17,7 @@ import { t } from '../data/text/index.js';
 import { cineResult } from './quests.js';
 import { dossierPoints } from './dossier.js';
 import { doorBonus } from './wave4.js';
+import { partyFlagSet } from './state.js';
 
 const tf = (k, v = {}) => t(k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -39,7 +40,9 @@ export function parseShot(s) {
 /** Subtitle time of a line: max(minSec, chars / cps). */
 export const lineSec = (text, S = CINE_RULES.subtitle) => Math.max(S.minSec, String(text || '').length / S.cps);
 
-const hasFlag = (R, f) => !!R.save?.flags?.[f];
+// content-wave6 §2: a scene condition may name a party world flag (talent / background: c14 `spirit-talk`) — read once per scene
+const worldFlags = (R) => (R._wf ??= (() => { try { return R.save?.hero ? partyFlagSet(R.save) : new Set(); } catch { return new Set(); } })());
+const hasFlag = (R, f) => !!R.save?.flags?.[f] || worldFlags(R).has(f);
 
 /** Branch / requirement condition: {flag, notFlag, any:[..], all:[..], ctr:{name:min}}; empty -> true. */
 export function condOk(R, c) {
