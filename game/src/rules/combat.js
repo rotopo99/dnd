@@ -46,7 +46,8 @@
 // 14. Heal with only 'organic'/'mechanical' — 'hybrid' counts as both. Healing an unconscious unit revives it
 //     with the healed amount. `soulless` units ignore heal ops on HP and stabilize (drain self-heal and passive
 //     regen still work). Passive regen with every 'battleEnd' is not handled here.
-// 15. Summons last `turns` of their own turns (else def.defaultTurns, else 3) and act right after the summoner.
+// 15. Summons last `turns` of their own turns (else def.defaultTurns, else 3) and act right after the summoner;
+//     they grow with the summoner's level (scaleSummon) unless def.noScale (content-wave7 lis-1-ally).
 //     A summon may be any enemy id: it fights for the summoner's team. Decoys (noAttack) just stand.
 // 16. v1.2: «Срыв» 11–20 on a non-boss enemy/summon (kind not hero/ally, boss !== true) -> «Сломлен»: event
 //     'broken', unit.removed = unit.broken = true, leaves the grid, counts as defeated. Overcast at most
@@ -2173,7 +2174,7 @@ export function spawnSummon(b, owner, unitId, turns, tile, team) {
   if (!pos) { emit(b, { type: 'summonFail', actor: owner.id, unit: unitId }); return null; }
   const s = initUnit(buildEnemy(def, { id: `${owner.id}~${unitId}${++b.summonCount}`, team: team || owner.team, kind: 'summon', data: b.data }));
   s.summonTurns = turns ?? def.defaultTurns ?? 3;
-  scaleSummon(s, owner.level || 1);
+  if (!def.noScale) scaleSummon(s, owner.level || 1); // content-wave7: a fixed ally (lis-1-ally) does not grow with the summoner
   s.summoner = owner.id;
   addUnit(b, s, pos);
   const at = b.order.indexOf(owner.id);

@@ -10,7 +10,7 @@
 //   Побочные эффекты (радио rd-w7-lis, слайды epi-lis, оболочка lis-1-shell, фракции) — по флагам lis-ally/lis-off/lis-free на стороне программиста.
 // QTE МОДУЛЬ: окно 6 с (правило CINE_RULES.qte.seq: окно ≥ 1.4 с × клавиш; 4 клавиши = 5.6 с минимум).
 export const C15_LIS_VERDICT = {
-  id: 'c15-lis-verdict', title: 'Вердикт Лиса', mins: 1, music: 'bunker', stage: 'bunker-core',
+  id: 'c15-lis-verdict', title: 'Вердикт Лиса', mins: 1, music: 'base', stage: 'bunker-core',
   trigger: { at: 'bunker-lisa', needQuest: { id: 'w7-lis-4', stage: 'verdict' }, once: true },
   cast: {
     hero: { k: 'hero' },
@@ -64,7 +64,8 @@ export const C15_LIS_VERDICT = {
           { id: 'ally', l: 'Остаться: «Ты исправлен. Мы идём вместе»', tone: 'kind', next: 'ally-pick' },
           { id: 'off', l: 'Выключить: рубильник', tone: 'hard', next: 'off',
             on: { flag: { 'lis-off': true } } },
-          { id: 'free', l: 'Отпустить: открыть канал в сеть', tone: 'smart', next: 'free',
+          // programmer layer (spec §2.4): «Отпустить» only with w7-lis-wins ≥ 1 and (spirit-talk or hacking 16) — cine flag lis-free-ok
+          { id: 'free', l: 'Отпустить: открыть канал в сеть', tone: 'smart', next: 'free', req: { flag: 'lis-free-ok' },
             on: { flag: { 'lis-free': true } } },
         ],
         silence: { l: 'Молчать', next: 'silent', on: { flag: { 'lis-off': true } } },
@@ -73,6 +74,7 @@ export const C15_LIS_VERDICT = {
     // ---------- бит 4а: остаться, QTE МОДУЛЬ (пропускается при w7-lis-wins >= 2)
     'ally-pick': { branch: [{ if: { flag: 'lis-wins-2' }, next: 'ally-easy' }, { next: 'ally-qte' }] },
     'ally-easy': {
+      on: { flag: { 'lis-ally': true } }, // the QTE is skipped — the outcome flag the QTE «ok» sets otherwise
       shot: 'two:hero:lis>push:3', set: { hero: { anim: 'reach' }, lis: { emo: 'neutral' } },
       lines: [
         { w: 'narr', t: 'Модуль честности встаёт на место сам. Три раунда допроса сделали за вас всю работу: Лис-1 уже знает, что ему скажут.' },
@@ -103,8 +105,11 @@ export const C15_LIS_VERDICT = {
         { w: 'narr', t: 'Контакт соскальзывает. Модуль искрит и не встаёт. Лис-1 терпеливо ждёт, как ждут у двери.' },
         { w: 'lis', t: 'Не получилось. Это не страшно. Можно иначе. Выбирайте. У меня есть ещё немного времени.', p: 0.5 },
       ],
-      next: 'choice2',
+      next: 'retry-pick',
     },
+    // without lis-free-ok the second window would hold one option: the failed module ends in the switch (spec: «возврат к выбору или off»)
+    'retry-pick': { branch: [{ if: { flag: 'lis-free-ok' }, next: 'choice2' }, { next: 'retry-off' }] },
+    'retry-off': { on: { flag: { 'lis-off': true } }, branch: [{ next: 'off' }] },
     choice2: {
       shot: 'two:hero:lis',
       choice: {
@@ -147,7 +152,7 @@ export const C15_LIS_VERDICT = {
     },
     // ---------- бит 5: итоги, последний кадр
     'end-ally': {
-      shot: 'wide>crane:6', fx: [{ k: 'music', id: 'bunker', fade: 3 }],
+      shot: 'wide>crane:6', fx: [{ k: 'music', id: 'base', fade: 3 }],
       set: { lis: { anim: 'idle', emo: 'happy' } },
       lines: [
         { w: 'narr', t: 'Над экраном загорается зелёная лампа. Тихо, ровно, без «ДОПУСК?». Зал вдруг становится домом.' },

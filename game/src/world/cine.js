@@ -18,6 +18,7 @@ import { cineResult } from './quests.js';
 import { dossierPoints } from './dossier.js';
 import { doorBonus } from './wave4.js';
 import { partyFlagSet } from './state.js';
+import { w7CineFlag } from './wave7.js';
 
 const tf = (k, v = {}) => t(k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -42,7 +43,8 @@ export const lineSec = (text, S = CINE_RULES.subtitle) => Math.max(S.minSec, Str
 
 // content-wave6 §2: a scene condition may name a party world flag (talent / background: c14 `spirit-talk`) — read once per scene
 const worldFlags = (R) => (R._wf ??= (() => { try { return R.save?.hero ? partyFlagSet(R.save) : new Set(); } catch { return new Set(); } })());
-const hasFlag = (R, f) => !!R.save?.flags?.[f] || worldFlags(R).has(f);
+// content-wave7 §7: c15 reads derived flags (lis-wins-2, lis-free-ok) from the quest counter
+const hasFlag = (R, f) => !!R.save?.flags?.[f] || worldFlags(R).has(f) || w7CineFlag(R.save, f);
 
 /** Branch / requirement condition: {flag, notFlag, any:[..], all:[..], ctr:{name:min}}; empty -> true. */
 export function condOk(R, c) {

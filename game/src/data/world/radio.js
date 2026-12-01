@@ -20,6 +20,7 @@
 
 import { RADIO_WAVE5 } from './consequences-wave5.js';
 import { RADIO_WAVE6 } from './consequences-wave6.js';
+import { RADIO_WAVE7 } from './consequences-wave7.js';
 
 export const RADIO = {
   station: { id: 'golos-pustoshey', name: 'Голос Пустошей', freq: 'FM 66,6 «когда повезёт»' },
@@ -254,3 +255,5 @@ A('rd-meta-6', ['Следующая песня посвящается всем, 
 RADIO.news.push(...RADIO_WAVE5);
 // content-wave6.md: rd-w6-* (данные — consequences-wave6.js)
 RADIO.news.push(...RADIO_WAVE6);
+// content-wave7.md: rd-w7-* (данные — consequences-wave7.js)
+RADIO.news.push(...RADIO_WAVE7);

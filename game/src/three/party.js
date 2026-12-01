@@ -61,7 +61,8 @@ export function npcModelOf(u) {
 const enemyRule = new Map(); // enemy id -> model | null
 export function enemyModelOf(u) {
   const E = HM.enemy;
-  if (!E?.on || u.kind !== 'enemy') return null;
+  // content-wave7: summons and NPC allies built from an enemy def (lis-1-ally: enemy_walker) use the same rules
+  if (!E?.on || !(u.kind === 'enemy' || ((u.kind === 'summon' || u.kind === 'ally') && u.enemyId))) return null;
   const id = String(u.enemyId || u.id || '').split('^')[0];
   let rule = enemyRule.get(id);
   if (rule === undefined) {
@@ -89,7 +90,7 @@ export function partySpec(u) {
     if (!m || m.sig !== 'npc') { m = { sig: 'npc', spec: npcSpec(nm.nid, nm.tint) }; specs.set(u, m); }
     if (!failed.has(m.spec.key)) return m.spec;
   }
-  if (u.kind === 'enemy') {
+  if (u.kind === 'enemy' || ((u.kind === 'summon' || u.kind === 'ally') && u.enemyId)) {
     let m = specs.get(u);
     if (!m || m.sig !== 'enemy') { const em = enemyModelOf(u); m = { sig: 'enemy', spec: em && { ...enemySpec(em.model, em.tint), fixH: em.fixH, scale: em.scale } }; specs.set(u, m); }
     return m.spec && !failed.has(m.spec.key) ? m.spec : null;

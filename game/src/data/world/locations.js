@@ -18,6 +18,7 @@ import { NPCS } from '../npcs.js';
 import { NODE_BATTLES_V4 } from './battles-v4.js';
 import { ITEMS_WAVE5 } from '../items/wave5.js';
 import { ITEMS_WAVE6 } from '../items/wave6.js';
+import { ITEMS_WAVE7 } from '../items/wave7.js';
 import { CACHES_DENSITY } from './density-caches.js';
 
 export const MAP_SPACE = { w: MAP_SIZE.w, h: MAP_SIZE.h, kmPerPx: MAP_SIZE.kmPerPx, image: 'docs/canon/map/map.png' };
@@ -343,6 +344,11 @@ const EXTRA = [
     desc: 'Пост технической части. Новый замок, которого Сандаун боится.' },
 
   // --- кринж-маяки у Селений (кринжгоны высадились с моря: на карте их нет — это передовые объекты вторжения)
+  // content-wave7 §4 (решение режиссёра 3): «Дальний гарнизон» забытого войска — свой маркер (не dungeons-m14 с w2-name),
+  // к северу от Базы Предложки; тропа скрыта до сигнала из архива (w7-army-1: флаг w7a-signal, discover)
+  { id: 'zabytyy-garnizon', name: 'Дальний гарнизон', region: 'cringegons', kind: 'camp', ...at(996, 158), danger: 3, poi: 'author', icon: '🎖️',
+    services: ['rest'], entry: { faction: 'predlozhka' }, npcs: ['w7-rezolyutsiya', 'w7-opechatka'],
+    desc: 'Пост, о котором забыли все, кроме тех, кто на посту. Флаг выцвел, строй — нет.' },
   { id: 'beacon-1', name: 'Северный маяк', region: 'neutralVillages', kind: 'wild', ...at(470, 585), hazard: 'cringe', danger: 2,
     battles: [{ id: 'beacon-1', encounter: 'w-villages-beacon', once: true, when: 'quest' }],
     desc: 'Мачта из костей и антенн между Калостоком и Проёбом. Гудит анекдотами.' },
@@ -590,5 +596,6 @@ export const ITEMS = {
 };
 Object.assign(ITEMS, ITEMS_WAVE5); // content-wave5 §4: crown-shard, rhyme-book, proxy-capacitor, tin-oath-cord
 Object.assign(ITEMS, ITEMS_WAVE6); // content-wave6 §5: herb-pack, kringe-rhyme, bunker-rifle
+Object.assign(ITEMS, ITEMS_WAVE7); // content-wave7 §2.6: lis-keepsake
 // Предметы с world / passives работают, пока лежат в инвентаре героя (экипировки в v1 нет).
 // passives предмета считаются как пассивки таланта, но НЕ занимают лимит боевых талантов (как примочки).

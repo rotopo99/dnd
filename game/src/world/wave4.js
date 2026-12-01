@@ -25,13 +25,14 @@ import { skillCheck } from '../rules/skills.js';
 import { memberUnit } from './state.js';
 import { w5EveMods, w5DoorLine, w5EveLines } from './wave5.js'; // content-wave5 R1–R4: bread / crown / proxy rows, Zoya & Zarya lines
 import { w6EveMods, w6EveLines } from './wave6.js'; // content-wave6 R1/R3: Laika's wolf, the Judge weaker / stronger, Fyokla / Grozd lines
+import { w7EveMods, w7EveLines } from './wave7.js'; // content-wave7 §5: Лис-1 / Предложка rows (after EVE_MODS — first for allyCap)
 
 const f = (save, k) => !!save?.flags?.[k];
 
 export function eveMods(save, encId) {
   if (!EVE_WAVES.includes(encId)) return [];
   const not = (m) => [].concat(m.notFlag || []).some((k) => f(save, k));
-  return [...w6EveMods(encId), ...w5EveMods(encId), ...EVE_MODS].filter((m) => f(save, m.flag) && !not(m) && (!m.waves || m.waves.includes(encId)));
+  return [...w6EveMods(encId), ...w5EveMods(encId), ...EVE_MODS, ...w7EveMods(encId)].filter((m) => f(save, m.flag) && !not(m) && (!m.waves || m.waves.includes(encId)));
 }
 
 const baseOf = (e) => (typeof e === 'string' ? e : e?.enemy || e?.id);
@@ -52,7 +53,9 @@ export function eveSetup(save, encId, enemies = []) {
   let units = cap.units, volleys = cap.volleys;
   const allies = [], triggers = [];
   for (const m of [...mods].reverse()) {
-    if (m.allies?.length && units > 0) { const a = m.allies.slice(0, units); units -= a.length; allies.unshift(...a); }
+    // content-wave7: uncapped rows (lis-free: Лис-1 came by himself) add their unit outside the cap
+    if (m.allies?.length && m.uncapped) allies.unshift(...m.allies);
+    else if (m.allies?.length && units > 0) { const a = m.allies.slice(0, units); units -= a.length; allies.unshift(...a); }
     for (const tr of m.triggers || []) {
       const volley = tr.do.some((op) => op.op === 'volley');
       if (volley && volleys <= 0) continue;
@@ -60,7 +63,9 @@ export function eveSetup(save, encId, enemies = []) {
       triggers.unshift(tr);
     }
   }
-  return { enemies: out, allies, buffs: mods.map((m) => m.buff).filter(Boolean), notes: mods.map((m) => m.text), triggers };
+  // content-wave7: a row that displaced another flag's unit says so (bumps: «Лис-1 занял место Ласточки»)
+  const bumped = mods.filter((m) => m.bumps?.some((k) => f(save, k)) && allies.some((a) => m.allies?.includes(a))).map((m) => m.bumpText);
+  return { enemies: out, allies, buffs: mods.map((m) => m.buff).filter(Boolean), notes: [...mods.map((m) => m.text), ...bumped], triggers };
 }
 
 /** balance-finale.md §2: phase triggers of every boss of the list (once per boss id). c8: noFlag — no phases, tornFlag — `torn`. */
@@ -200,6 +205,6 @@ export function eveInterlude(save, qid, sid) {
   if (own) out.push({ text: I.bark[own], color: 'j' });
   else if (I.barkAny && party.length) out.push({ text: `${npcName(party[0])}: ${I.barkAny}`, color: 'j' });
   if (I.wall) out.push({ text: I.wall, color: '5' });
-  out.push(...w5EveLines(save, Number(m[1])), ...w6EveLines(save, Number(m[1])));
+  out.push(...w5EveLines(save, Number(m[1])), ...w6EveLines(save, Number(m[1])), ...w7EveLines(save, Number(m[1])));
   return out;
 }

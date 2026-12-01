@@ -58,6 +58,8 @@ export function encounterSetup(save, encId) {
     reduce = FINALE_TERMINALS.filter((id) => save.terminals[id] && save.terminals[id] !== 'ritual').length;
     for (const m of QUESTS['mq-exodus']?.finaleMods || []) if (m.flag && save.flags[m.flag]) allies.push(...(m.allies || []));
   }
+  // content-wave7 §2.5: an encounter may bring its own allies (enc-w7-lis-test: Лис-1 fights next to the party)
+  allies.push(...(ENCOUNTERS[encId]?.allies || []));
   // content-wave4.md §2: the Raytsentr waves of mq4-eve — allies, enemy ЗДР and party buffs by earlier choices
   const eve = eveSetup(save, encId, cineEncounter(save, encId, encounterEnemies(encId, partySize(save), { reduce })));
   const sp = smallParty(partySize(save), encId, eve.enemies, ENEMIES, allies.length);

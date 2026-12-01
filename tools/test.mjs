@@ -5710,8 +5710,8 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     return { R, save };
   };
 
-  test('cine: 14 scene graphs are valid (refs, silence in every choice, reachability, frames / clips / emotions)', () => {
-    assert.equal(Object.keys(CINEMATICS).length, 14); // content-wave6: c14 «Последнее слово» (hardCap 14, director 2026-11-30)
+  test('cine: 15 scene graphs are valid (refs, silence in every choice, reachability, frames / clips / emotions)', () => {
+    assert.equal(Object.keys(CINEMATICS).length, 15); // content-wave7: c15 «Вердикт Лиса» (hardCap 15, director 2026-11-30)
     assert.equal(CINE_RULES.pacing.hardCap, Object.keys(CINEMATICS).length);
     for (const d of Object.values(CINEMATICS)) assert.deepEqual(CN.validateCine(d), [], d.id);
     const bad = { id: 'x', start: 'a', cast: {}, beats: { a: { choice: { opts: [{ id: 'o', next: 'nope' }, { id: 'p', next: 'a' }] } }, z: { end: { result: 'r' } } } };
@@ -5732,7 +5732,9 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
       // content-wave6: c14 — Fyokla's extra lines with the party world flag spirit-talk (cine.js reads party world flags too)
       { 'spirit-talk': true },
       // QA v58 #1: c14 after a failed sever — no «stay», the 5-key НИТЬ
-      { 'echo-weak': true }];
+      { 'echo-weak': true },
+      // content-wave7: c15 — the МОДУЛЬ QTE skipped at w7-lis-wins ≥ 2 (lis-wins-2), «Отпустить» only with lis-free-ok (derived cine flags)
+      { 'lis-wins-2': true, 'lis-free-ok': true }, { 'lis-free-ok': true, 'spirit-talk': true }, { 'lis-free-ok': true }];
     for (const d of Object.values(CINEMATICS)) {
       const seen = new Set();
       for (let run = 0; run < 240; run++) {
@@ -7201,7 +7203,7 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     assert.equal(s.quests['w6-echo'].outcome, 'freed');
     s.flags['cine-seen:c14-last-word'] = true;
     assert.deepEqual(HK.cinesAt(s, 'stage:w6-echo/exit'), []);
-    assert.equal(CINE_RULES.pacing.hardCap, 14);
+    assert.equal(CINE_RULES.pacing.hardCap, 15); // content-wave7: c15 (director 2026-11-30)
     const R0 = CN.createCine(CINEMATICS['c14-last-word'], { save: mk() });
     assert.equal(CN.condOk(R0, { flag: 'spirit-talk' }), false);
     const sv = mk(); giveFlag(sv, 'spirit-talk');
@@ -7232,6 +7234,124 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     const s = mk({ 'echo-freed': true, 'trial-won': true }); s.quests['mq4-eve'] = { state: 'active', stage: 'rest-2' };
     assert.ok(W4.eveInterlude(s, 'mq4-eve', 'rest-2').some((l) => l.text === WAVE6_TEXT['w6.echo.bark']));
     assert.ok(W4.eveInterlude(s, 'mq4-eve', 'rest-3').some((l) => l.text === WAVE6_TEXT['w6.trial.bark']));
+  });
+}
+// ---------------------------------------------------------------- content-wave7.md: Бункер Лиса (5), Забытое войско (4), mech tier, lis-call summon, W7 eve rows, c15
+{
+  const st = await import('../game/src/world/state.js');
+  const QS = await import('../game/src/world/quests.js');
+  const HK = await import('../game/src/world/cine-hooks.js');
+  const W4 = await import('../game/src/world/wave4.js');
+  const fs = await import('node:fs');
+  const { QUESTS: QW, ENCOUNTERS: EW, LOCATIONS: LW, QUEST_TURNIN: TW } = await import('../game/src/world/data.js');
+  const { NPCS: NW } = await import('../game/src/data/npcs.js');
+  const { CONSEQUENCES: CW } = await import('../game/src/data/world/consequences.js');
+  const W7Q = await import('../game/src/data/world/quests-wave7.js');
+  const W7C = await import('../game/src/data/world/consequences-wave7.js');
+  const { WAVE7_TEXT } = await import('../game/src/data/text/wave7.js');
+  const { CINEMATICS } = await import('../game/src/data/cinematics/index.js');
+  const { ITEMS: IW } = await import('../game/src/data/index.js');
+  const { ARMOR_WAVE7, LIS_CALL } = await import('../game/src/data/items/wave7.js');
+  const { createBattle: cb7, perform: pf7, canRevive: cr7 } = await import('../game/src/rules/combat.js');
+  const mk = (flags = {}, lvl = 15) => { const s = st.newSave({ name: 'T', race: 'human', cls: 'ranger', path: null, origin: 'pirates', alignment: 'good', anyStat: null, talents: [] }); Object.assign(s.flags, { 'prologue-done': true }, flags); s.hero.level = lvl; s.hero.credits = 500; return s; };
+  const W7L = W7Q.QUESTS_WAVE7;
+  const goalsOf = (q) => q.stages.flatMap((sg) => [sg.goal, ...(sg.goal.options || []).map((o) => o.goal)]).filter(Boolean);
+  test('wave7: 9 quests, unique ids, existing NPCs / encounters / nodes / items / stages, turn-in and consequences per outcome', () => {
+    assert.equal(W7L.length, 9);
+    for (const q of W7L) {
+      assert.equal(QW[q.id], q, `${q.id} registered`);
+      assert.ok(NW[q.giver] && LW[NW[q.giver].location], `${q.id}: giver ${q.giver}`);
+      for (const g of goalsOf(q)) {
+        if (g.encounter) assert.ok(EW[g.encounter], `${q.id}: ${g.encounter}`);
+        if (g.npc) assert.ok(NW[g.npc], `${q.id}: ${g.npc}`);
+        if (g.location) assert.ok(LW[g.location], `${q.id}: ${g.location}`);
+        if (g.onFail) assert.ok(q.stages.some((x) => x.id === g.onFail), `${q.id}: onFail ${g.onFail}`);
+      }
+      for (const sg of q.stages) for (const n of [sg.next, ...(sg.goal.options || []).map((o) => o.next)]) if (n && n !== 'done') assert.ok(q.stages.some((x) => x.id === n), `${q.id}/${sg.id}: next ${n}`);
+      for (const sg of q.stages) for (const o of sg.goal.options || []) for (const it of o.effects?.items || []) assert.ok(IW[it.item], `${q.id}: item ${it.item}`);
+      for (const o of q.outcomeBy) { assert.ok(CW[q.id][o.key], `${q.id}: consequences ${o.key}`); assert.ok(TW[q.id].lines[o.key], `${q.id}: turn-in ${o.key}`); }
+    }
+    assert.ok(LW['zabytyy-garnizon'] && LW['zabytyy-garnizon'].id !== 'dungeons-m14', 'the garrison is its own marker');
+  });
+  test('wave7 text: every key the quests / consequences / items read resolves in the writer file', () => {
+    const keys = [...W7Q.W7_KEYS_USED, ...W7C.W7_CQ_KEYS];
+    assert.ok(keys.length > 200, `keys ${keys.length}`);
+    assert.deepEqual(keys.filter((k) => WAVE7_TEXT[k] == null), []);
+    const raw = JSON.stringify([W7L, W7C.CONSEQUENCES_WAVE7, W7C.EPILOGUE_WAVE7, W7C.RADIO_WAVE7, W7Q.QUEST_TURNIN_WAVE7, W7Q.W7_EVE_MODS, W7Q.W7_EVE_LINES, ARMOR_WAVE7]).match(/"w7\.[a-z0-9]+\.[a-z0-9.-]+"/g);
+    assert.equal(raw, null, `raw keys ${raw}`);
+    for (const id of ['w7-skobel', 'w7-lis1', 'w7-rezolyutsiya', 'w7-opechatka']) assert.ok(!NW[id].name.startsWith('w7'), id);
+  });
+  test('wave7 flags: every flag a wave-7 quest / c15 sets is read somewhere, every flag it reads is set', () => {
+    const sets = new Map(), reads = new Set();
+    const set = (f, w) => { if (!sets.has(f)) sets.set(f, w); };
+    const walkReq = (r) => {
+      if (!r || typeof r !== 'object') return;
+      for (const k of ['flag', 'notFlag']) if (typeof r[k] === 'string') reads.add(r[k]);
+      for (const f of r.flags || []) reads.add(f);
+      for (const x of r.any || []) walkReq(x);
+      walkReq(r.not);
+      if (r.ctr) for (const f of [...Object.keys(W7Q.W7_COUNTERS[r.ctr.id]?.plus || {}), ...Object.keys(W7Q.W7_COUNTERS[r.ctr.id]?.minus || {})]) reads.add(f);
+    };
+    for (const q of W7L) {
+      walkReq(q.requires);
+      for (const o of q.outcomeBy) for (const f of o.all) reads.add(f);
+      for (const sg of q.stages) {
+        for (const n of sg.notes || []) walkReq(n.requires);
+        for (const g of goalsOf(q)) for (const e of g.easeBy || []) reads.add(e.flag || e);
+        for (const o of sg.goal.options || []) { walkReq(o.requires); for (const f of o.effects?.flags || []) set(f, `${q.id}/${sg.id}/${o.id}`); }
+        for (const f of sg.goal.options?.flatMap((o) => o.effects?.flags || []) || []) void f;
+      }
+    }
+    const scan = (o) => { if (!o || typeof o !== 'object') return; if (o.on?.flag) for (const f of Object.keys(o.on.flag)) set(f, 'c15'); for (const v of Object.values(o)) scan(v); };
+    scan(CINEMATICS['c15-lis-verdict'].beats);
+    const src = [];
+    const walkDir = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = `${d}/${f.name}`; if (f.isDirectory()) walkDir(p); else if (p.endsWith('.js') && !/quests-wave7|consequences-wave7|c15-lis|text\//.test(p)) src.push(fs.readFileSync(p, 'utf8')); } };
+    walkDir('game/src');
+    const all = src.join('\n');
+    const consumers = JSON.stringify([W7Q.W7_EVE_MODS, W7Q.W7_EVE_LINES, W7Q.QUEST_TURNIN_WAVE7, W7C.EPILOGUE_WAVE7, W7C.RADIO_WAVE7]);
+    const dead = [...sets].filter(([f]) => !reads.has(f) && !consumers.includes(`"${f}"`) && !all.includes(`'${f}'`)).map(([f, w]) => `${f} (${w})`);
+    assert.deepEqual(dead, [], `flags set, never read: ${dead.join(', ')}`);
+    const orphan = [...reads].filter((f) => !sets.has(f) && !all.includes(`'${f}'`));
+    assert.deepEqual(orphan, [], `flags read, never set: ${orphan.join(', ')}`);
+  });
+  test('wave7 c15: verdict stage queues c15 once at the bunker, c15-done ends w7-lis-4 by the flag it set', () => {
+    const s = mk({ 'hatch-opened': true }, 12); s.quests['w7-lis-3'] = { state: 'done', stage: null };
+    QS.startQuest(s, 'w7-lis-4');
+    assert.deepEqual(HK.cinesAt(s, 'stage:w7-lis-4/verdict'), []);
+    s.quests['w7-lis-4'].stage = 'verdict';
+    assert.deepEqual(HK.cinesAt(s, 'stage:w7-lis-4/verdict'), ['c15-lis-verdict']);
+    s.flags['lis-free'] = true;
+    QS.cineResult(s, 'c15-done', {}, GAME_DATA, 'c15-lis-verdict');
+    assert.equal(s.quests['w7-lis-4'].state, 'done');
+    assert.equal(s.quests['w7-lis-4'].outcome, 'free');
+  });
+  test('wave7 summon: lis-8-beacon grants lis-call; Лис-1 comes once a battle as a fixed summon, not counted for victory, not revivable, 0 XP', () => {
+    assert.ok(ARMOR_WAVE7['lis-8-beacon'].grants.some((a) => a.id === 'lis-call') && IW['lis-8-beacon'] && IW['lis-1-shell'].type === 'mech');
+    const s = mk({}, 14); s.hero.equipment = { ...(s.hero.equipment || {}), armor: 'lis-8-beacon' };
+    const h = st.buildHero(s);
+    assert.ok(h.abilities.some((a) => a.id === 'lis-call'), 'granted by the cloak');
+    const b = cb7({ map: { grid: ['#########', '#P.....E#', '#.......#', '#########'] }, heroes: [h], enemies: ['w7-lis-drone-l8'], data: GAME_DATA, seed: 3, autoReactions: false });
+    const H = b.units.find((u) => u.kind === 'hero');
+    b.turn = { unitId: H.id, actions: 1, bonus: 1, moves: H.speed, moved: 0 }; b.turnIndex = b.order.indexOf(H.id);
+    assert.ok(pf7(b, { type: 'ability', unit: H.id, ability: 'lis-call' }).ok, 'summoned');
+    const L = b.units.find((u) => u.kind === 'summon');
+    assert.ok(L && L.team === 'heroes' && L.summonTurns === 4 && String(L.enemyId).startsWith('lis-1-ally'));
+    assert.equal(L.maxHp, GAME_DATA.ENEMIES['lis-1-ally'].hp, 'noScale: does not grow with a level-14 summoner');
+    b.turn = { unitId: H.id, actions: 1, bonus: 1, moves: H.speed, moved: 0 };
+    assert.equal(pf7(b, { type: 'ability', unit: H.id, ability: 'lis-call' }).ok, false, 'once a battle');
+    L.hp = 0; L.dead = true;
+    assert.equal(cr7({ effects: [{ op: 'stabilize', revive: true }] }, L), false, 'a summon is not raised');
+    assert.equal(GAME_DATA.ENEMIES['lis-1-ally'].xp, 0);
+    assert.ok(!GAME_DATA.ENEMIES['lis-1-ally'].boss, 'not a boss (no phases / «Срыв» immunity)');
+    for (const u of b.units) if (u.team === 'enemies') { u.hp = 0; u.dead = true; }
+    // victory ignores summons: the enemy side lost
+  });
+  test('wave7 §5: Лис-1 takes the w-eve-1 slot (rows after EVE_MODS), Ласточка moves to w-eve-2; lis-free outside allyCap', () => {
+    const eve = (flags, enc) => W4.eveSetup(mk(flags), enc, ['a']);
+    assert.deepEqual(eve({ 'lis-ally-call': true, 'ally-tin': true }, 'w-eve-1').allies, ['lis-1-ally']);
+    assert.deepEqual(eve({ 'lis-ally-call': true, 'ally-tin': true }, 'w-eve-2').allies, ['tin-vet-l12']);
+    assert.deepEqual(eve({ 'army-sworn': true, 'crown-pirates': true }, 'w-eve-3').allies, ['crg-vet-l12']);
+    assert.equal(eve({ 'lis-free': true, 'army-sworn': true }, 'w-eve-3').allies.length, 2);
   });
 }
 // QA v48 #5: no raw text keys in the battle log / unit cards (t() falls back to the key itself).

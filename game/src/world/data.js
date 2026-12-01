@@ -29,6 +29,8 @@ import { QUESTS_WAVE5_MAP, W5_NPC_RULES, QUEST_TURNIN_WAVE5, W5_LOC_QUESTS } fro
 import { CONSEQUENCES_WAVE5, EPILOGUE_WAVE5 } from '../data/world/consequences-wave5.js';
 import { QUESTS_WAVE6_MAP, QUEST_TURNIN_WAVE6 } from '../data/world/quests-wave6.js';
 import { CONSEQUENCES_WAVE6, EPILOGUE_WAVE6 } from '../data/world/consequences-wave6.js';
+import { QUESTS_WAVE7_MAP, QUEST_TURNIN_WAVE7 } from '../data/world/quests-wave7.js';
+import { CONSEQUENCES_WAVE7, EPILOGUE_WAVE7 } from '../data/world/consequences-wave7.js';
 /** Rule-placed NPCs (wave 2 cameos + wave 3 + wave 4 Sera in Raytsentr + wave 5 Aztun / Ryabov): { npc, at, when } — see npcRuleOk. */
 export const NPC_RULES = [...W2_NPC_RULES, ...W3_NPC_RULES, ...W4_NPC_RULES, ...W5_NPC_RULES];
 import { QUEST_TURNIN_WAVE4 } from '../data/text/quest-turnin-wave4.js';
@@ -87,11 +89,11 @@ export function personalQuest(pq) {
   return { id: pq.id, name: pq.name, giver: pq.npc, summary: stages[0]?.text || '', trial: true, personal: { npc: pq.npc, loyalty, altPath: !!unlockAltPath }, stages, rewards };
 }
 export const QUESTS_PERSONAL = Object.fromEntries(Object.values(PERSONAL_QUESTS).map((q) => [q.id, personalQuest(q)]));
-export const QUESTS = { ...QUESTS_V1, ...QUESTS_V3, ...QUESTS_NPC, ...QUESTS_D, ...QUESTS_PERSONAL, ...QUESTS_CYBER, ...QUESTS_WAVE1_MAP, ...QUESTS_WAVE2_MAP, ...QUESTS_WAVE3_MAP, ...QUESTS_WAVE4_MAP, ...QUESTS_WAVE5_MAP, ...QUESTS_WAVE6_MAP };
+export const QUESTS = { ...QUESTS_V1, ...QUESTS_V3, ...QUESTS_NPC, ...QUESTS_D, ...QUESTS_PERSONAL, ...QUESTS_CYBER, ...QUESTS_WAVE1_MAP, ...QUESTS_WAVE2_MAP, ...QUESTS_WAVE3_MAP, ...QUESTS_WAVE4_MAP, ...QUESTS_WAVE5_MAP, ...QUESTS_WAVE6_MAP, ...QUESTS_WAVE7_MAP };
 // cyberspace-v2.md: turn-in lines of the cyber quests; expeditions.md: mini quests a reserve companion can close (autoable)
 Object.assign(QUEST_TURNIN, QUEST_TURNIN_CYBER);
 for (const id of Object.keys(AUTOABLE_QUESTS)) if (QUESTS[id]) QUESTS[id].autoable = true;
-export const isNpcQuest = (id) => !!QUESTS_NPC[id] || !!QUESTS_D[id] || !!QUESTS_WAVE1_MAP[id] || !!QUESTS_WAVE2_MAP[id] || !!QUESTS_WAVE3_MAP[id] || !!QUESTS_WAVE5_MAP[id] || !!QUESTS_WAVE6_MAP[id];
+export const isNpcQuest = (id) => !!QUESTS_NPC[id] || !!QUESTS_D[id] || !!QUESTS_WAVE1_MAP[id] || !!QUESTS_WAVE2_MAP[id] || !!QUESTS_WAVE3_MAP[id] || !!QUESTS_WAVE5_MAP[id] || !!QUESTS_WAVE6_MAP[id] || !!QUESTS_WAVE7_MAP[id];
 
 // content-wave1.md §5.1: quests, turn-ins, consequences and check scenes of wave 1 join the shared tables.
 // quest.outcomeBy → turn-in outcomeBy (questOutcome); a timed quest falls back to timer.onExpire ('late') when no flag stands.
@@ -147,6 +149,14 @@ for (const q of Object.values(QUESTS_WAVE6_MAP)) {
 }
 Object.assign(CONSEQUENCES, CONSEQUENCES_WAVE6);
 for (const sl of EPILOGUE_WAVE6) if (!EPILOGUE.some((x) => x.id === sl.id)) EPILOGUE.splice(EPILOGUE.length - 1, 0, sl);
+// content-wave7.md: Бункер Лиса / Забытое войско — turn-ins, consequences, epilogue slides
+Object.assign(QUEST_TURNIN, QUEST_TURNIN_WAVE7);
+for (const q of Object.values(QUESTS_WAVE7_MAP)) {
+  const td = QUEST_TURNIN[q.id];
+  if (td && q.outcomeBy) td.outcomeBy = [...q.outcomeBy];
+}
+Object.assign(CONSEQUENCES, CONSEQUENCES_WAVE7);
+for (const sl of EPILOGUE_WAVE7) if (!EPILOGUE.some((x) => x.id === sl.id)) EPILOGUE.splice(EPILOGUE.length - 1, 0, sl);
 
 /** content-wave3.md: W3_NPC_RULES `when` — flags all / any / not, hero level, quest state, event companion rel. */
 export function npcRuleOk(save, w = {}) {

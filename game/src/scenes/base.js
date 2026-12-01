@@ -12,6 +12,7 @@ import { NPCS } from '../data/npcs.js';
 import {
   baseState, modLevel, modActive, modFx, power, buildInfo, startBuild, buyCustom, hasCustom, baseTick, baseRestPlan,
   defendResult, defenseAllies, defenseKb, MODULE_IDS, lisOnline, orderInfo, placeOrder,
+  customLocked,
 } from '../world/base.js';
 import { ITEMS, LORE_RUMORS, LOCATIONS } from '../world/data.js';
 import { restParty, activeCompanions, members, journal, MAX_PARTY, squadFree } from '../world/state.js';
@@ -70,7 +71,7 @@ export function createBaseScene(back = null) {
     const cr = cardRect(7);
     BASE_CUSTOM.forEach((c, i) => {
       const owned = hasCustom(sv, c.id);
-      const locked = c.needsFlag && !sv.flags[c.needsFlag];
+      const locked = customLocked(sv, c);
       B.push({ kind: 'custom', id: c.id, x: cr.x + 8, y: cr.y + 30 + i * 28, w: cr.w - 16, h: 25, font: SMALL,
         label: `${c.name} · ${owned ? t('base.owned') : tf('base.cost', { c: c.cost })}`, selected: owned,
         disabled: (owned && !c.fx.choices) || locked || (!owned && sv.hero.credits < c.cost), reason: locked ? t('base.why.lis') : null });

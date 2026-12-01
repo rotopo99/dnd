@@ -110,6 +110,7 @@ const E = [
   // ---------- Кринжгоны
   ['pepelnoe-gornilo', 'vyzhigatel-vayba', 'trail'], ['pepelnoe-gornilo', 'nadezhda', 'road'],
   ['nadezhda', 'necropolises-m48', 'trail'], ['nadezhda', 'dungeons-m14', 'trail'], ['baza-predlozhki', 'dungeons-m14', 'wild'],
+  ['baza-predlozhki', 'zabytyy-garnizon', 'trail', { hidden: true, reveal: 'w7a-signal', name: 'Тропа к гарнизону' }], // content-wave7 §4
 
   // ---------- Море (порты port: true, пиратские стоянки, утёс Гармонии)
   ['pirates-m29', 'vonyuchka', 'sea'], ['garmoniya', 'gidroponika', 'sea'], ['gidroponika', 'shtabtsentr', 'sea'],

@@ -74,11 +74,14 @@ export const CINE_MODELS = {
   outfit_cyber_m: { base: 'body_m', parts: ['outfit_cyber_m', 'hair_short_m'] },
   outfit_cyber_f: { base: 'body_f', parts: ['outfit_cyber_f', 'hair_bob_f'] },
   ladov: { npc: 'ladov', base: 'body_m', parts: ['outfit_uniform_m', 'hair_short_m'], tint: 0xa8acb4, tintK: 0.35, scale: 1.12 }, // c8: the burnt-out colonel, greyed
+  // c15: Лис-1 — the battle walker GLB has no hero rig; the scene stand-in is a big plated body in fox orange (look 'machine')
+  enemy_walker: { base: 'body_m', parts: ['outfit_cyber_m'], tint: 0xd8742c, tintK: 0.45, scale: 1.3 },
 };
 // Cast id -> key-character model npc_<id> (overrides the scene's stand-in `model`; null model — not shown, as before).
 export const CINE_CAST_NPC = { lox: 'lox', lox5: 'lox', priest: 'cyberpriest', judge: 'arbitrazh', ladov: 'ladov' };
 // Actor looks: `look: 'spirit'` — translucent cyan; `blank` — empty eyes (neutral face, no blink).
-export const CINE_LOOKS = { spirit: { opacity: 0.55, tint: 0x70d8f2, emissive: 0x1c4a5a }, blank: { noBlink: true, face: 'neutral' } };
+export const CINE_LOOKS = { spirit: { opacity: 0.55, tint: 0x70d8f2, emissive: 0x1c4a5a }, blank: { noBlink: true, face: 'neutral' },
+  machine: { noBlink: true, face: 'neutral', emissive: 0x3a1c0a } }; // c15 Лис-1: no blink, faint warm glow of the chest screen
 
 // Camera aim height per frame (m, × actor height / 1.75); stage centre for `wide`.
 export const CINE_AIM = { wide: 1.0, two: 1.35, med: 1.3, close: 1.55, xclose: 1.6, ots: 1.5, low: 1.45, high: 1.0, dutch: 1.45 };
@@ -115,6 +118,10 @@ export const CINE_STAGES = {
   'cyber-terminal': { floor: '#14141c', wall: '#1f3563', fog: '#14141c', key: '#70d8f2', fill: '#e04fa8', glow: '#70d8f2',
     props: [[0, -6.5, 2.6, 2.4, 0.4, '#1c4a5a'], [0, -6.2, 2.2, 1.6, 0.1, '#70d8f2'], [-4, -4.5, 0.6, 4, 0.6, '#1f3563'], [4, -4.5, 0.6, 4, 0.6, '#1f3563'],
       [0, -4.6, 1.2, 0.9, 0.6, '#3c3f4f']] },
+  // c15 «Вердикт Лиса»: ядро бункера — стойка ядра в глубине с рыжим экраном, рубильник у стены, стол с тремя уликами, кабели
+  'bunker-core': { floor: '#3c3f4f', wall: '#262833', fog: '#14141c', key: '#f0b050', fill: '#70d8f2', glow: '#f06a24',
+    props: [[0, -6.5, 2.2, 3, 0.9, '#5b6175'], [0, -6, 1.4, 1, 0.1, '#f06a24'], [-4.4, -4, 0.4, 1.4, 0.3, '#e04f4f'], [2.6, -1.5, 1.4, 0.8, 0.8, '#6e3d22'],
+      [-3, -6.5, 0.3, 3.2, 0.3, '#262833'], [3, -6.5, 0.3, 3.2, 0.3, '#262833']] },
 };
 
 // Colour grades (fx grade): 2D tint over the image (Three and comic alike). `flash` fades out over fx.d.

@@ -2,6 +2,7 @@
 // experience and levels, rewards (Effects), deeds/approval, discovery, travel and encounters.
 import { SPIRIT } from '../data/world/cyberspace.js';
 import { buildCreature, isAllowed, mod, asiLevelsFor } from '../rules/character.js';
+import { MECH_MIN_TIER } from '../rules/equipment.js';
 import { t } from '../data/text/index.js';
 import { talentAllowed } from '../data/talents.js';
 import { WORLD_RULES as R } from '../data/world/rules.js';
@@ -30,6 +31,7 @@ import { coopCount } from './coop.js';
 import { W3_COUNTERS, WAVE3_RULES as W3R } from '../data/world/quests-wave3.js';
 import { W5_COUNTERS } from '../data/world/quests-wave5.js';
 import { W6_COUNTERS } from '../data/world/quests-wave6.js';
+import { W7_COUNTERS } from '../data/world/quests-wave7.js';
 import { CINE_RULES } from '../data/cinematics/index.js';
 import { dossierPoints } from './dossier.js';
 
@@ -136,6 +138,12 @@ export function battleInventory(items) {
   return out;
 }
 
+/** content-wave7 §3.1: Скобель's training (flag mech-trained, w7-lis-5) lifts the hero's mech tier to MECH_MIN_TIER (no penalty). */
+export function mechTrained(save, prof) {
+  if (!save?.flags?.['mech-trained']) return prof || undefined;
+  return { ...(prof || {}), armor: { ...(prof?.armor || {}), mech: Math.max(prof?.armor?.mech || 1, MECH_MIN_TIER) } };
+}
+
 export function buildHero(save, data = GAME_DATA, { race, id = 'hero' } = {}) {
   const h = save.hero;
   const G = gadgetWithItems(save, data);
@@ -143,7 +151,7 @@ export function buildHero(save, data = GAME_DATA, { race, id = 'hero' } = {}) {
   const activeCombat = safeTalents(h.activeCombat).filter((id) => talents.includes(id)).slice(0, COMBAT_TALENT_LIMIT(h.level));
   // cyberspace-v2.md §7: the body is destroyed — the hero fights as a Cyberspace spirit (SPIRIT.race, half max HP)
   const spec = { race: race || (h.spirit ? SPIRIT.race : h.race), cls: h.cls, path: h.path, level: h.level, name: h.name, data: G.data, id, anyStat: h.anyStat || undefined,
-    stats: h.stats || undefined, skills: h.skills || undefined, proficiencies: h.proficiencies || undefined, phobia: h.phobia || undefined,
+    stats: h.stats || undefined, skills: h.skills || undefined, proficiencies: mechTrained(save, h.proficiencies), phobia: h.phobia || undefined,
     asi: Array.isArray(h.asi) && h.asi.length ? h.asi : undefined };
   // v7: battle items — quick slots (unit.inventory) and the rest of the bag (unit.backpack, «Порыться»)
   const gear = { equipment: h.equipment || undefined, ...(h.bag ? battleKit(h) : { inventory: battleInventory(h.items) }) };
@@ -301,7 +309,7 @@ export function recruit(save, npcId) {
 }
 
 // ----------------------------------------------------------------------------- requirements & effects
-const hasItem = (save, item) => (save.hero.items[item] || 0) > 0;
+const hasItem = (save, item, n = 1) => (save.hero.items[item] || 0) >= n;
 
 /** Requires (quests.js / locations.js): flag | notFlag | rep | worldFlag | alignment | item | credits | quest. */
 export function requiresOk(save, req, data = GAME_DATA) {
@@ -311,7 +319,7 @@ export function requiresOk(save, req, data = GAME_DATA) {
   if (req.rep && !tierAtLeast(repTier(save.rep[normFaction(req.rep.faction)]), req.rep.min)) return false;
   if (req.worldFlag && !hasWorldFlag(members(save, data), req.worldFlag)) return false;
   if (req.alignment && save.hero.alignment !== req.alignment) return false;
-  if (req.item && !hasItem(save, req.item)) return false;
+  if (req.item && !hasItem(save, req.item, req.n || 1)) return false; // content-wave7: n — at least n of it (w7-army-3 ten rations)
   if (req.credits && save.hero.credits < req.credits) return false;
   if (req.quest) {
     const q = save.quests[req.quest.id || req.quest];
@@ -355,7 +363,7 @@ export function requiresOk(save, req, data = GAME_DATA) {
 
 /** content-wave3.md: a counter of W3_COUNTERS — base + Σ plus − Σ minus over the set flags, clamped to [min, max]. */
 export function counterValue(save, id) {
-  const c = W3_COUNTERS[id] || W5_COUNTERS[id] || W6_COUNTERS[id]; // content-wave5: census clues, edict verses; wave 6: nodes, rounds
+  const c = W3_COUNTERS[id] || W5_COUNTERS[id] || W6_COUNTERS[id] || W7_COUNTERS[id]; // content-wave5: census clues, edict verses; wave 6: nodes, rounds
   if (!c) return 0;
   const f = save?.flags || {};
   let v = c.base || 0;

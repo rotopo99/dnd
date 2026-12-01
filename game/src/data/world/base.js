@@ -71,7 +71,14 @@ export const BASE_CUSTOM = [
   { id: 'garden', name: 'Грядки Галины', cost: 80, fx: { food: 'раз в 5 дней +1 рацион в схрон', item: 'ration', everyDays: 5 } },
   { id: 'vinyl', name: 'Патефон и пластинки', cost: 60, fx: { restLoyalty: 1 } },
   { id: 'trophy-wall', name: 'Стена трофеев', cost: 100, fx: { note: 'показывает убитых боссов; +1 к Запугиванию на базе', check: 'intimidation', bonus: 1 } },
-  { id: 'lis-voice', name: 'Голос «Лиса»', cost: 0, needsFlag: 'lis-online', fx: { choices: ['Бодрый диктор', 'Усталый сержант', 'Заботливая бабушка'], note: 'озвучка фраз базы' } },
+  // content-wave7 §6: голос есть и у союзника Лис-1 (lis-ally); выключенный ИИ (lis-off) молчит
+  { id: 'lis-voice', name: 'Голос «Лиса»', cost: 0, needsAny: ['lis-online', 'lis-ally'], notFlag: 'lis-off', fx: { choices: ['Бодрый диктор', 'Усталый сержант', 'Заботливая бабушка'], note: 'озвучка фраз базы' } },
+];
+
+// content-wave7 §6: бесплатные бонусы обороны от союзника Лис-1 (без покупки; world/base.js defenseValue). Тексты — w7.base.*.
+export const BASE_LIS = [
+  { id: 'lis-shield', flags: ['lis-ally'], defense: 1, key: 'w7.base.lis-shield' },             // «Щит Лиса»
+  { id: 'lis-volley', flags: ['lis-ally', 'lis2-kept'], defense: 1, key: 'w7.base.lis-volley' }, // «Залп базы»: Лис-2 оставлен в бункере
 ];
 
 // События нападения на базу. Проверка раз в 3 дня отсутствия героя на базе + триггеры.

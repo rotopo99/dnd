@@ -26,6 +26,7 @@ export const CINE_POINT_ALIAS = {
   'mq3-verdict': 'final:mq3-court',                 // c12 (content-wave4 §3): right after the verdict, before the epilogue
   'svoboda': 'stage:w5-schedule/storm',             // c13 (content-wave5 §2): the storm at Svoboda (trigger.needQuest w5-schedule/storm)
   'kiberspeys': 'stage:w6-echo/exit',               // c14 (content-wave6 §2): Fyokla at the Cyberspace gate terminal (needQuest w6-echo/exit)
+  'bunker-lisa': 'stage:w7-lis-4/verdict',          // c15 (content-wave7 §7): Лис-1 at the bunker core (needQuest w7-lis-4/verdict)
 };
 // Flags the triggers wait for, set by quest stages (enterStage).
 export const CINE_STAGE_FLAGS = { 'mq3-court/inside': 'mq3-court' };
@@ -47,6 +48,8 @@ export const CINE_RESULT_NEXT = {
   'w5-schedule/storm': { 'c13-done': 'back' },
   // content-wave6.md §2: c14 sets echo-freed / echo-ended / echo-lost (+ echo-stay-cost) itself — the quest ends (no stage 'done')
   'w6-echo/exit': { 'c14-done': 'done' },
+  // content-wave7.md §7: c15 sets lis-ally / lis-off / lis-free itself — the interrogation ends
+  'w7-lis-4/verdict': { 'c15-done': 'done' },
   'mq4-eve/twist': { 'c11-known': 'wall-1', 'c11-torn': 'wall-1', 'c11-signed': 'wall-1', 'c11-signed-bad': 'wall-1', 'c11-silent': 'wall-1' },
 };
 // content-wave4.md §1: a result stage replaced while a flag stands (dossier ≥ 6 — the Judge fights without his edge).

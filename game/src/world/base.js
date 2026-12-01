@@ -6,7 +6,7 @@
 // Building takes credits + materials (bags, then stash) now; the level is ready after cost.days (baseTick).
 // Raids: baseTick rolls once per checkEveryDays of absence after graceDays; the raid waits defendDays for the party
 // (defence battle in the base scene), then auto-resolves: d20 + defence vs dcBase + region level.
-import { BASE_LOCATION, BASE_UNLOCK, BASE_MODULES, BASE_CUSTOM, BASE_ATTACKS as BA, BASE_TEXT } from '../data/world/base.js';
+import { BASE_LOCATION, BASE_UNLOCK, BASE_MODULES, BASE_CUSTOM, BASE_ATTACKS as BA, BASE_TEXT, BASE_LIS } from '../data/world/base.js';
 import { GUARDS, GUARD_FALLBACK } from '../data/world/crime.js';
 import { LOCATIONS, REGIONS, ITEMS } from './data.js';
 import { countAll, takeItem, addInst, makeInst, syncItems, refreshView } from './inventory.js';
@@ -110,12 +110,18 @@ export function startBuild(save, id) {
   return { ok: true, ready: B.queue.ready };
 }
 
+/** A customisation is locked: needsFlag (all), needsAny (one of), notFlag (content-wave7: lis-voice — lis-online or lis-ally, not lis-off). */
+export function customLocked(save, c) {
+  const f = save?.flags || {};
+  return !!((c.needsFlag && !f[c.needsFlag]) || (c.needsAny && !c.needsAny.some((k) => f[k])) || (c.notFlag && f[c.notFlag]));
+}
+
 /** Customisation: buy once (choice for lis-voice). → { ok, why }. */
 export function buyCustom(save, id, choice = null) {
   const c = BASE_CUSTOM.find((x) => x.id === id);
   const B = baseState(save);
   if (!c) return { ok: false, why: 'none' };
-  if (c.needsFlag && !save.flags[c.needsFlag]) return { ok: false, why: 'lis' };
+  if (customLocked(save, c)) return { ok: false, why: 'lis' };
   if (B.custom[id] && !choice) return { ok: false, why: 'owned' };
   if (!B.custom[id]) {
     if (save.hero.credits < c.cost) return { ok: false, why: 'credits' };
@@ -128,7 +134,9 @@ export function buyCustom(save, id, choice = null) {
 export const hasCustom = (save, id) => !!save.base?.custom?.[id];
 
 /** Defence value: module + Military (applied in the battle window) is not here. */
-export const defenseValue = (save) => (modActive(save, 'defense').ok ? modFx(save, 'defense').defense || 0 : 0);
+export const defenseValue = (save) => (modActive(save, 'defense').ok ? modFx(save, 'defense').defense || 0 : 0) + lisDefense(save);
+/** content-wave7 §6: «Щит Лиса» / «Залп базы» — free defence from the allied Лис-1 (BASE_LIS rows whose flags are all set). */
+export const lisDefense = (save) => BASE_LIS.filter((r) => r.flags.every((k) => save?.flags?.[k])).reduce((a, r) => a + r.defense, 0);
 // ---------------------------------------------------------------- radio L2: orders to a vendor (vendorCall per 7 days, delivered in vendorDays)
 /** Order state: { max, left, days, markup, stock: [{ id, price }] } or null without the radio L2. */
 export function orderInfo(save) {
