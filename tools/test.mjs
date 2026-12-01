@@ -6713,14 +6713,9 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
       const a = CLASSES[c].abilities.find((x) => x.id === id);
       assert.deepEqual([a.roll, a.save, a.onSave], ['save', sv, 'half'], id);
     }
-    // §4: prologue b2 +1 dmg, b3 +2 attack +1 dmg (map-local copies, same ids); b1 untouched by wave 8
+    // §4: prologue b2 +1 dmg (map-local copies, same ids); b1 and b3 untouched by wave 8
     for (const e of MAPS['prologue-2'].enemies) assert.equal(e.weapon.dice, `${ENB[e.id].weapon.dice}+1`, e.id);
-    for (const e of MAPS['prologue-3'].enemies) {
-      assert.equal(e.weapon.dice, `${ENB[e.id].weapon.dice}+1`, e.id);
-      assert.equal(e.weapon.attack, ENB[e.id].weapon.attack + 2, e.id);
-      assert.equal(e.hp, ENB[e.id].hp, e.id);
-    }
-    assert.deepEqual(MAPS['prologue-3'].enemies.map((e) => e.id), ['acolyte', 'cultist', 'cultist']);
+    assert.deepEqual(MAPS['prologue-3'].enemies, ['acolyte', 'cultist', 'cultist'], 'b3: base enemies (the bump left naive casters under 20%)');
   });
   test('wave4 battle triggers: barge volley hits the densest enemy cluster, the hub terminal raises the fallen at 25%', () => {
     const tr = W4.eveSetup(mk({ 'harmony-pir': true, 'saved-terminal': true }), 'w-eve-1', []).triggers;
