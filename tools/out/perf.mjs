@@ -90,11 +90,12 @@ const SCENES = {
     }, HERO);
   },
   roam: async () => { await worldSave(); await page.evaluate(async () => { const m = await import('/game/src/scenes/menu.js'); m.continueGame(window.__game); }); },
-  worldmap: async () => {
+  worldmap: async () => { // 3D map (three/worldmap.js); `--only worldmap` makes its own save
+    if (!(await page.evaluate(() => !!window.__game.save))) await worldSave();
     await page.evaluate(async () => {
       const g = window.__game;
       if (!g.save) { const m = await import('/game/src/scenes/menu.js'); m.continueGame(g); }
-      const w = await import('/game/src/scenes/world-map.js'); g.setScene(w.createWorldMapScene());
+      const w = await import('/game/src/scenes/world-map.js'); while (g.modals.length) g.closeModal(); g.setScene(w.createWorldMapScene());
     });
   },
   roguelike: async () => {

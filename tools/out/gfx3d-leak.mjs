@@ -1,7 +1,8 @@
 // GPU resource lifecycle (QA v34 P1, v39 #2): quick 3D battles (fixed human ranger -> GLB hero, fixed encounter, seeded
 // Math.random) and roam entries, each followed by an exit to the menu. Warm-up WARM iterations (> GFX.meshIdle model
 // variants cached), then live WebGL objects (create* - delete*) are sampled every iteration; the minimum of the first
-// and of the last window must match (±5), and no GLB party state may survive an exit.
+// and of the last window must match (±5), and no GLB party state may survive an exit. World map: the 3D map
+// (three/worldmap.js, one view per engine, kept between visits) entered from the menu each iteration.
 // node tools/out/gfx3d-leak.mjs [--n 40]   -> exit 1 on growth or console errors
 import { open } from './v3-harness.mjs';
 const init = `(() => {
@@ -30,16 +31,22 @@ const roam = () => page.evaluate(async () => {
   }
   const m = await import('/game/src/scenes/menu.js'); m.continueGame(window.__game);
 });
+const worldmap = () => page.evaluate(async () => {
+  const g = window.__game;
+  if (!g.save) { const m = await import('/game/src/scenes/menu.js'); m.continueGame(g); while (g.modals.length) g.closeModal(); }
+  const w = await import('/game/src/scenes/world-map.js'); g.setScene(w.createWorldMapScene());
+});
 const argN = process.argv.indexOf('--n'), N = argN > 0 ? +process.argv[argN + 1] : 40, WARM = 20, WIN = 8;
 let fail = 0;
 const diff = (a, b) => Object.keys(a).filter((k) => b[k] - a[k] > 5);
 const minOf = (list) => Object.fromEntries(Object.keys(list[0]).map((k) => [k, Math.min(...list.map((s) => s[k]))]));
-for (const [name, enter, ms] of [['battle', battle, 500], ['roam', roam, 900]]) {
+for (const [name, enter, ms] of [['battle', battle, 500], ['roam', roam, 900], ['worldmap', worldmap, 400]]) {
+  const map = name === 'worldmap';
   const samples = []; let drew = 0, partyLeft = 0;
   for (let i = 1; i <= WARM + N; i++) {
     await enter(); await wait(ms);
-    await page.waitForFunction(() => window.__game.gfx.live.size > 0, null, { timeout: 4000 }).catch(() => {}); // slow software frames
-    drew += await page.evaluate(() => (window.__game.scene.S?.v3 || window.__game.scene.S?.r3?.v3 || window.__game.scene.r3?.v3 || window.__game.gfx.live.size ? 1 : 0));
+    await page.waitForFunction((m) => (m ? !!window.__game.scene.S?.v3d : window.__game.gfx.live.size > 0), map, { timeout: 4000 }).catch(() => {}); // slow software frames
+    drew += await page.evaluate(() => (window.__game.scene.S?.v3d || window.__game.scene.S?.v3 || window.__game.scene.S?.r3?.v3 || window.__game.scene.r3?.v3 || window.__game.gfx.live.size ? 1 : 0));
     const T3 = () => window.__game.scene.S?.v3?.T || window.__game.scene.r3?.v3?.T;
     const keepT = await page.evaluate((f) => { const T = eval(f)(); window.__lastT = T || null; return !!T; }, T3.toString());
     // the old 3D state is freed at the end of the next rendered frame (SwiftShader frames can take > 150 ms):

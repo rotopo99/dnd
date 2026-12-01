@@ -174,6 +174,31 @@ export const GFX = {
     // do not cast — their shadow lies inside the body's; halves the shadow-pass draw calls of a character
     shadowMinR: 0.25,
   },
+  // 3D world map (three/worldmap.js; 1 world unit = 1 MAP_SPACE px). Terrain: heightmap from world-map.jpg on a grid
+  // (land = not navy water: b > r + waterB and luma < waterLum), land mask blurred `blur` passes -> coast slope, relief
+  // (units) x value noise, sea level `sea`; mute — share of the dark UI tone over the canon colours (2D: 0.38 veil);
+  // toon light [shade, lit] with steps at ndl `steps`. Camera: vertical fov, pitch (deg from the ground) at the fit zoom ->
+  // at ZOOM_MAX. Markers: screen px at zoom 1 x zoom^grow; outline hull grow (marker units). Routes: ribbon lift / width x
+  // (2D px). Water shimmer redraw fps by quality (0 — static frame); segs — terrain mesh segments; hull — marker outlines.
+  // Night: light x, tint (palette key) mix, fog veil colour. Hero figurine: screen px tall (GLB hero, pin while loading).
+  worldMap: {
+    grid: [256, 128], waterB: 6, waterLum: 80, blur: 4, relief: 30, sea: -3, noise: 0.6, mute: 0.24,
+    toon: [0.66, 1.08], steps: [0.32, 0.68], keyDir: [-0.5, 1.0, -0.35],
+    fov: 30, pitch: [56, 44],
+    marker: { px: 24, grow: 0.35, hull: 0.07, hover: 1.3, lift: 0.5 },
+    ribbon: { lift: 0.9, under: 2.5, w: 1.0, step: 6 },
+    figure: { px: 56, pin: 'h' },
+    fog: { veil: 0.82, color: '0', near: 34, visited: 70, res: 4 },
+    night: { light: 0.45, tint: 'g', tintK: 0.5, bg: '0' },
+    bg: '1', water: { color: 'h', k: 0.14 },
+    // marker shape and colour by map icon id (world-map.js iconOf; colours = the 2D map icons' foreground keys)
+    kinds: {
+      hub: ['tower', 'h'], town: ['house', '4'], camp: ['tent', 'e'], wild: ['tree', 'j'], dungeon: ['dome', '4'], boss: ['spike', 'd'],
+      'terminal-ritual': ['monolith', 'o'], 'terminal-dead': ['monolith', '3'], 'terminal-ours': ['monolith', 'h'],
+      beacon: ['mast', 'n'], trader: ['tent', 'a'], danger: ['buoy', 'b'], fog: ['orb', '3'],
+    },
+    q: { low: { segs: [128, 64], waterFps: 0, hull: false }, medium: { segs: [160, 80], waterFps: 6, hull: true }, high: { segs: [192, 96], waterFps: 10, hull: true } },
+  },
   // quality presets (docs/perf.md; setting «Качество», gfx/quality.js). dpr — render scale cap (x GFX.three.maxDpr cap),
   // msaa — samples of the post target, gtao — 0 off | resolution share, aoUnits — characters in the AO g-buffer,
   // bloom, shadow — shadow map size x, near — outlines / springs only within near m of the camera focus (0 — all),

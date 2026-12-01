@@ -39,6 +39,14 @@ import { SPAWN as CLASH_SPAWN } from '../data/world/skirmishes.js';
 import { openClash, clashLines } from './clash.js';
 import { transitOptions, isTransitHub } from '../world/transit.js';
 import { findRoute, routeFare, workDays } from '../world/routing.js';
+import { gfxMode } from '../gfx/settings.js';
+
+// 3D map (three/worldmap.js): loaded on demand in 3D mode with Three.js up; else the 2D map below draws everything
+let W3D = null, w3dLoad = null;
+function map3dModule() {
+  if (!W3D && !w3dLoad) w3dLoad = import('../three/worldmap.js').then((m) => { W3D = m; }).catch((e) => { console.warn('worldmap 3d', e); });
+  return W3D;
+}
 
 const restHud = (sv) => { const st = restState(sv); return tf('rest.hud', { n: st.short, max: st.max, food: provisionCount(sv) }); };
 
@@ -153,8 +161,28 @@ export function createWorldMapScene() {
   }
   const sx = (x) => S.area.x + S.area.w / 2 + (x - S.cam.x) * S.cam.z;
   const sy = (y) => S.area.y + S.area.h / 2 + (y - S.cam.y) * S.cam.z;
+  /** 3D view (three/worldmap.js) when gfx 3D + Three.js are on and the terrain is built, else null (2D map). */
+  function view3d(game) {
+    const E = gfxMode() === '3d' && game.gfx?.threeOn?.() ? game.gfx.three : null;
+    const M = E && map3dModule();
+    const V = M ? M.worldMap3d(E, MAP_SPACE, MAP_IMG) : null;
+    S.v3d = V?.ready ? V : null;
+    syncView();
+    return S.v3d;
+  }
+  const syncView = () => S.v3d?.setView(S.area, S.cam, fitZoom(), ZOOM_MAX);
+  /** Map point -> screen (3D: projected on the terrain). */
+  const proj = (x, y) => (S.v3d ? S.v3d.project(x, y) : { x: sx(x), y: sy(y) });
   function zoomAt(f, mx, my) {
     const c = S.cam;
+    if (S.v3d) { // 3D: the ground point under the cursor stays put
+      const p0 = S.v3d.unproject(mx, my);
+      c.z *= f; clampCam(); syncView();
+      const p1 = S.v3d.unproject(mx, my);
+      if (p0 && p1) { c.x += p0.x - p1.x; c.y += p0.y - p1.y; clampCam(); }
+      syncView();
+      return;
+    }
     const wx = c.x + (mx - S.area.x - S.area.w / 2) / c.z, wy = c.y + (my - S.area.y - S.area.h / 2) / c.z;
     c.z *= f;
     clampCam();
@@ -183,11 +211,21 @@ export function createWorldMapScene() {
   /** Screen position of a node (districts on a ring around the parent). */
   function nodePos(id) {
     const l = LOCATIONS[id];
+    if (S.v3d) { const m = mapPos(id); return S.v3d.nodeScreen(m.x, m.y); }
     if (!l?.parent || !S.ringOf[id]) return { x: sx(l.px.x), y: sy(l.px.y) };
     const p = LOCATIONS[l.parent];
     const { i, n } = S.ringOf[id];
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
     return { x: sx(p.px.x) + Math.cos(a) * RING, y: sy(p.px.y) + Math.sin(a) * RING };
+  }
+
+  /** Map point of a node (3D: districts on a ring of RING screen px around the parent, in map units). */
+  function mapPos(id) {
+    const l = LOCATIONS[id];
+    if (!l?.parent || !S.ringOf[id]) return l.px;
+    const p = LOCATIONS[l.parent].px, { i, n } = S.ringOf[id];
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    return { x: p.x + (Math.cos(a) * RING) / S.cam.z, y: p.y + (Math.sin(a) * RING) / S.cam.z };
   }
 
   /** «На базу»: disabled with a reason while no known route leads there (QA v9 B10). */
@@ -455,6 +493,8 @@ export function createWorldMapScene() {
   }
 
   function nodeAt(sv, mx, my) {
+    const hit = S.v3d?.pick(mx, my); // 3D: Raycaster on the markers, then the same screen-distance test
+    if (hit && visibleNodes(sv).includes(hit)) return hit;
     let best = null, bd = 16 * 16;
     for (const id of visibleNodes(sv)) {
       const p = nodePos(id);
@@ -494,8 +534,9 @@ export function createWorldMapScene() {
     if (k < 0.02) return;
     const a = S.area;
     ctx.save();
-    ctx.globalAlpha = 0.34 * k; ctx.fillStyle = C.g; ctx.fillRect(a.x, a.y, a.w, a.h);
-    ctx.globalAlpha = 0.18 * k; ctx.fillStyle = C['0']; ctx.fillRect(a.x, a.y, a.w, a.h);
+    const wash = S.v3d ? 0.25 : 1; // 3D: night light + tint on the terrain
+    ctx.globalAlpha = 0.34 * k * wash; ctx.fillStyle = C.g; ctx.fillRect(a.x, a.y, a.w, a.h);
+    ctx.globalAlpha = 0.18 * k * wash; ctx.fillStyle = C['0']; ctx.fillRect(a.x, a.y, a.w, a.h);
     // stars: fixed positions (hash), a slow twinkle
     for (let i = 0; i < 70; i++) {
       const hx = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296, hy = (Math.imul(i + 7, 40503) >>> 0) / 4294967296;
@@ -512,6 +553,10 @@ export function createWorldMapScene() {
   }
 
   function drawFog(ctx, sv) {
+    if (S.v3d) {
+      S.v3d.setFog(sv.discovered.map((id) => LOCATIONS[id]).filter((l) => l?.px && !l.parent).map((l) => ({ x: l.px.x, y: l.px.y, r: sv.visited.includes(l.id) ? 70 : 34 })));
+      return;
+    }
     const { x, y, w, h } = S.area;
     const fc = S.fogCanvas || (S.fogCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas'));
     if (fc.width !== w || fc.height !== h) { fc.width = w; fc.height = h; }
@@ -538,7 +583,7 @@ export function createWorldMapScene() {
   function drawRoutes(ctx, sv, pathSet) {
     ctx.save();
     ctx.beginPath(); ctx.rect(S.area.x, S.area.y, S.area.w, S.area.h); ctx.clip();
-    const labels = [];
+    const labels = [], rib = [];
     for (const r of ROUTES) {
       if (!isKnownRoute(sv, r, S.pflags)) continue;
       const la = LOCATIONS[r.from], lb = LOCATIONS[r.to];
@@ -549,6 +594,13 @@ export function createWorldMapScene() {
       const st = ROUTE_STYLE[r.kind] || ROUTE_STYLE.trail;
       const onPath = pathSet.has(r);
       const near = r.from === sv.location || r.to === sv.location;
+      if (S.v3d) { // 3D: a ribbon on the terrain; the label at the projected middle
+        const ma = mapPos(r.from), mb = mapPos(r.to);
+        rib.push({ ax: ma.x, ay: ma.y, bx: mb.x, by: mb.y, color: onPath ? C.h : near ? C['5'] : C[st.color], w: onPath ? st.w + 1.5 : st.w, dash: st.dash });
+        const m = S.v3d.project((ma.x + mb.x) / 2, (ma.y + mb.y) / 2);
+        if (r.days > 0 && (onPath || near || S.cam.z >= 1.6)) labels.push({ r, x: m.x, y: m.y });
+        continue;
+      }
       ctx.setLineDash(st.dash);
       // dark under-stroke so lines read on the light sea
       ctx.strokeStyle = 'rgba(10,10,16,0.75)'; ctx.lineWidth = st.w + 2.5;
@@ -561,6 +613,7 @@ export function createWorldMapScene() {
       if (r.days > 0 && (onPath || near || S.cam.z >= 1.6)) labels.push({ r, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     }
     ctx.setLineDash([]);
+    S.v3d?.setRoutes(rib);
     for (const { r, x, y } of labels) {
       const s = `${r.days}${t('map.dayShort')}${r.fare ? ` ${routeFare(sv, r)}¢` : ''}`;
       ctx.font = '12px monospace';
@@ -594,7 +647,7 @@ export function createWorldMapScene() {
       const l = LOCATIONS[id];
       let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
       const j = exact ? 0 : QUEST_FUZZ;
-      const cx = sx(l.px.x + ((h & 0xff) / 255 - 0.5) * j), cy = sy(l.px.y + (((h >> 8) & 0xff) / 255 - 0.5) * j);
+      const { x: cx, y: cy } = proj(l.px.x + ((h & 0xff) / 255 - 0.5) * j, l.px.y + (((h >> 8) & 0xff) / 255 - 0.5) * j);
       const r = Math.max(14, (exact ? 10 : QUEST_FUZZ) * S.cam.z);
       const inside = cx > A.x && cy > A.y && cx < A.x + A.w && cy < A.y + A.h;
       if (inside) {
@@ -665,8 +718,7 @@ export function createWorldMapScene() {
     for (const reg of Object.values(REGIONS)) {
       const locs = ids.filter((id) => LOCATIONS[id].region === reg.id && !LOCATIONS[id].parent);
       if (locs.length < 2) continue;
-      const cx = sx(locs.reduce((s, id) => s + LOCATIONS[id].px.x, 0) / locs.length);
-      const cy = sy(locs.reduce((s, id) => s + LOCATIONS[id].px.y, 0) / locs.length);
+      const { x: cx, y: cy } = proj(locs.reduce((s, id) => s + LOCATIONS[id].px.x, 0) / locs.length, locs.reduce((s, id) => s + LOCATIONS[id].px.y, 0) / locs.length);
       const name = reg.name.toUpperCase(), w = ctx.measureText(name).width + 4;
       const r = [-30, -50, 30, -70, 50].map((dy) => ({ x: cx - w / 2, y: cy + dy, w, h: 16 })).find((c) => !taken.some((q) => hit(q, c)));
       if (!r) continue;
@@ -682,13 +734,19 @@ export function createWorldMapScene() {
     ctx.beginPath(); ctx.rect(S.area.x, S.area.y, S.area.w, S.area.h); ctx.clip();
     const z = S.cam.z;
     const scale = z >= 2 ? 2 : 1;
-    const half = 8 * scale;
+    const V3 = S.v3d;
+    const half = V3 ? Math.round(V3.markerPx() / 2) : 8 * scale;
     const ids = visibleNodes(sv);
     if (S.ringHub) {
       const p = LOCATIONS[S.ringHub].px;
       ctx.strokeStyle = C['3']; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), RING, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath();
+      if (V3) for (let i = 0; i <= 32; i++) { const a = (i / 32) * Math.PI * 2, q = V3.project(p.x + (Math.cos(a) * RING) / z, p.y + (Math.sin(a) * RING) / z); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
+      else ctx.arc(sx(p.x), sy(p.y), RING, 0, Math.PI * 2);
+      ctx.stroke(); ctx.setLineDash([]);
     }
+    // 3D: markers on the terrain (shape by icon, pedestal in the reputation frame colour)
+    if (V3) V3.setNodes(ids.map((id) => { const l = LOCATIONS[id], m = mapPos(id), f = locFaction(id); return { id, x: m.x, y: m.y, icon: iconOf(l, sv, sv.visited.includes(id), S.pflags), hover: S.hoverNode === id, frame: S.hoverNode === id ? C['5'] : f && sv.rep[f] != null ? tierColor(repTier(repOf(sv, f))) : C['4'] }; }));
     const order = [...ids].sort((a, b) => prio(sv, b) - prio(sv, a));
     // QA v49 #15: active quest goals are marked (a district goal — on its city unless the ring is open)
     const { shown: qt, hidden: qHidden } = questMarks(sv, ids);
@@ -704,12 +762,14 @@ export function createWorldMapScene() {
       const visited = sv.visited.includes(id);
       const f = locFaction(id);
       const frame = f && sv.rep[f] != null ? tierColor(repTier(repOf(sv, f))) : C['4'];
-      ctx.fillStyle = 'rgba(16,16,24,0.85)';
-      ctx.fillRect(x - half - 2, y - half - 2, half * 2 + 4, half * 2 + 4);
-      ctx.strokeStyle = S.hoverNode === id ? C['5'] : frame;
-      ctx.lineWidth = l.tier === 'capital' ? 3 : 2;
-      ctx.strokeRect(x - half - 2, y - half - 2, half * 2 + 4, half * 2 + 4);
-      drawMapIcon(ctx, iconOf(l, sv, visited, S.pflags), x - half, y - half, scale);
+      if (!V3) {
+        ctx.fillStyle = 'rgba(16,16,24,0.85)';
+        ctx.fillRect(x - half - 2, y - half - 2, half * 2 + 4, half * 2 + 4);
+        ctx.strokeStyle = S.hoverNode === id ? C['5'] : frame;
+        ctx.lineWidth = l.tier === 'capital' ? 3 : 2;
+        ctx.strokeRect(x - half - 2, y - half - 2, half * 2 + 4, half * 2 + 4);
+        drawMapIcon(ctx, iconOf(l, sv, visited, S.pflags), x - half, y - half, scale);
+      }
       drawNodeMark(ctx, sv, id, x + half, y - half);
       if (qt?.has(id)) {
         ctx.fillStyle = C.a; ctx.beginPath(); ctx.arc(x - half, y - half, 7, 0, Math.PI * 2); ctx.fill();
@@ -728,13 +788,15 @@ export function createWorldMapScene() {
     drawHiddenTargets(ctx, sv, qHidden);
     ctx.restore();
     // hero marker (or travelling dot)
-    let hp = nodePos(sv.location);
+    const pos = V3 ? mapPos : nodePos; // 3D: the figurine walks in map space
+    let hp = pos(sv.location);
     if (S.travel) {
       const hop = S.travel.hops[S.travel.i];
-      const a = nodePos(hop.from), b = nodePos(hop.to);
+      const a = pos(hop.from), b = pos(hop.to);
       const k = Math.min(1, S.travel.t / Math.max(0.3, tripDays(S.travel, S.travel.i) * TRAVEL_DAY_S));
       hp = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
     }
+    if (V3) { V3.setHero(hp.x, hp.y, sv.hero); return; }
     drawSprite(ctx, heroSpriteIds(sv.hero.race, sv.hero.cls, sv.hero.look), hp.x - 16, hp.y - 46, 2, { frame: idleFrame(S.time * 1000) });
     drawMapIcon(ctx, 'party', hp.x - 8, hp.y - 62, 1);
     void game;
@@ -889,11 +951,12 @@ export function createWorldMapScene() {
       const sv = save(game);
       const inp = game.input;
       const m = inp.mouse;
+      view3d(game);
       // camera: wheel zoom, drag pan, keys — also while travelling
       if (m.wheel && m.inside) zoomAt(m.wheel < 0 ? 1.25 : 1 / 1.25, m.x, m.y);
       const kx = (inp.isDown('ArrowRight') || inp.isDown('KeyD') ? 1 : 0) - (inp.isDown('ArrowLeft') || inp.isDown('KeyA') ? 1 : 0);
       const ky = (inp.isDown('ArrowDown') || inp.isDown('KeyS') ? 1 : 0) - (inp.isDown('ArrowUp') || inp.isDown('KeyW') ? 1 : 0);
-      if (kx || ky) { S.cam.x += (kx * PAN_KEYS * dt) / S.cam.z; S.cam.y += (ky * PAN_KEYS * dt) / S.cam.z; clampCam(); }
+      if (kx || ky) { S.cam.x += (kx * PAN_KEYS * dt) / S.cam.z; S.cam.y += (ky * PAN_KEYS * dt) / S.cam.z; clampCam(); syncView(); }
       if (inp.wasPressed('Equal') || inp.wasPressed('NumpadAdd')) nav(game, 'zoomIn');
       if (inp.wasPressed('Minus') || inp.wasPressed('NumpadSubtract')) nav(game, 'zoomOut');
       if (inp.wasPressed('KeyC')) nav(game, 'center');
@@ -903,11 +966,13 @@ export function createWorldMapScene() {
       const rb = S.buttons.find((b) => b.id === 'rest');
       if (rb) { rb.disabled = !!S.travel || !canCampAt(sv.location); rb.reason = S.travel ? t('rest.travel') : t('rest.notHere'); }
       S.hover = hitButton(S.buttons, m);
-      if (m.clicked && !S.hover && m.y >= S.area.y && m.y < S.area.y + S.area.h) S.drag = { x: m.x, y: m.y, cx: S.cam.x, cy: S.cam.y, moved: false };
+      if (m.clicked && !S.hover && m.y >= S.area.y && m.y < S.area.y + S.area.h) S.drag = { x: m.x, y: m.y, cx: S.cam.x, cy: S.cam.y, moved: false, grab: S.v3d?.unproject(m.x, m.y) };
       if (S.drag && m.down) {
         const dx = m.x - S.drag.x, dy = m.y - S.drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 6) S.drag.moved = true;
-        if (S.drag.moved) { S.cam.x = S.drag.cx - dx / S.cam.z; S.cam.y = S.drag.cy - dy / S.cam.z; clampCam(); }
+        const p = S.drag.moved && S.drag.grab && S.v3d?.unproject(m.x, m.y); // 3D: the grabbed ground point follows the cursor
+        if (p) { S.cam.x += S.drag.grab.x - p.x; S.cam.y += S.drag.grab.y - p.y; clampCam(); syncView(); }
+        else if (S.drag.moved) { S.cam.x = S.drag.cx - dx / S.cam.z; S.cam.y = S.drag.cy - dy / S.cam.z; clampCam(); }
       }
       if (S.travel) {
         if (m.released) S.drag = null;
@@ -959,7 +1024,9 @@ export function createWorldMapScene() {
       const { ctx, width: W, height: H } = game;
       const sv = save(game);
       clear(ctx, W, H);
-      drawBackground(ctx);
+      const V3 = view3d(game);
+      if (V3) ctx.clearRect(S.area.x, S.area.y, S.area.w, S.area.h); // the 3D map (#gl3) shows through
+      else drawBackground(ctx);
       drawNight(ctx, game);
       drawFog(ctx, sv);
       let path = null;
@@ -967,6 +1034,7 @@ export function createWorldMapScene() {
       else if (S.hoverNode && S.hoverRoute?.id === S.hoverNode) path = S.hoverRoute.hops;
       drawRoutes(ctx, sv, new Set((path || []).map((h) => h.r)));
       drawNodes(ctx, sv, game);
+      V3?.render({ night: S.nightK });
       drawClashes(ctx, sv);
       // top bar
       ctx.fillStyle = C['0']; ctx.fillRect(0, 0, W, TOP);
