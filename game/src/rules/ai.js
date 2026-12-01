@@ -17,7 +17,7 @@ import { objectAt, bridgeAt } from './terrain.js';
 import { CELL_M, cm, posM, unitRadius, navField, navFree, navPath, budgetM } from './metric.js';
 import { geoOn, exactOn, ptOf, gapM, distU, losPts, coverM, areaRadiusM, nearCover, areaPolyM, itemsNear, coneLenM } from './metric-geo.js';
 import { nearestOnPoly, partHas } from './geometry.js';
-import { METRIC, GEO, AI_METRIC as AM } from '../data/combat.js';
+import { METRIC, GEO, AI_METRIC as AM, COMBAT } from '../data/combat.js';
 
 const STATUS_VALUE = {
   stun: 12, root: 4, slow: 3, fear: 5, blind: 5, silence: 4, disarm: 5, curse: 3, prone: 3, poison: 4,
@@ -272,7 +272,8 @@ export function evalAbility(b, u, a, spec) {
   for (const op of effects) {
     if (op.op === 'summon') {
       const def = b.data.summons[op.unit] || b.data.enemies[op.unit];
-      v += def ? (def.noAttack ? 4 : 6 + (def.hp || 5) * 0.3) : 0;
+      const lv = def && !def.noScale ? Math.max(0, (u.level || 1) - 1) : 0; // scaleSummon: grows with the summoner
+      v += def ? (def.noAttack ? 4 : 6 + ((def.hp || 5) + COMBAT.summon.hpPerLevel * lv) * 0.3 + COMBAT.summon.dmgPerLevel * lv * 0.5) : 0;
     } else if (op.op === 'extraAction') {
       const pen = op.nextTurnPenalty ?? a.nextTurnPenalty;
       v += 6 - (pen ? 5 * (typeof pen === 'number' ? pen : (pen.actions || 0) + (pen.bonus || 0) * 0.4) : 0);
@@ -989,7 +990,10 @@ export function chooseAction(b, unitId) {
     else if (!best || v > best.v) best = { act, v };
   }
 
-  // kiting: ranged profiles step away from melee threats before acting
+  // kiting: ranged profiles step away from melee threats before acting — unless the best thing to do is a
+  // self-centred area (range 0 + target tile: beast-roar, cringe-field), which only pays off from right here
+  const top1 = best && bestBonus ? (best.v >= bestBonus.v ? best : bestBonus) : best || bestBonus;
+  if (top1 && top1.v > 0.5 && selfArea(u, top1.act)) return top1.act;
   if (u.ai !== 'melee' && t.move > 0 && t.aiMoves === 0 && adjacentThreats(b, u) > 0 && !meleeNow(b, u)) {
     const canDisengage = t.bonus > 0 && !t.disengaged;
     const tile = planTile(b, u, { ignoreOA: canDisengage });
@@ -1067,6 +1071,13 @@ function aimAreas(b, u, legal) {
     }
     if (bestT) legal.push({ type: 'ability', unit: u.id, ability: a.id, tile: bestT });
   }
+}
+
+/** A self-centred area action (range 0, target tile, no aim point): its value is tied to the current position. */
+function selfArea(u, act) {
+  if (act.type !== 'ability' || act.tile || act.target) return false;
+  const a = u.abilities.find((x) => x.id === act.ability);
+  return !!(a && a.target === 'tile' && a.area && abilityRange(u, a) === 0);
 }
 
 function top0(best, bestBonus, end) {

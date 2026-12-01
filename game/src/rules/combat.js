@@ -79,7 +79,7 @@
 import { createRng } from './rng.js';
 import { CELL_M, cm, posM, cellCenterM, navPath, pathCellsM, subPolyline, pullCells, budgetM, unitRadius } from './metric.js';
 import { geoOn, exactOn, ptOf, fromPt, gapM, distU, losU, inAreaM, inRadiusU, zocExits, leavesZoc, rectGapM, areaPolyM } from './metric-geo.js';
-import { METRIC, AI_METRIC } from '../data/combat.js';
+import { METRIC, AI_METRIC, COMBAT } from '../data/combat.js';
 import { rollDice, d20, firstDie, chanceD20 } from './dice.js';
 import { mod, normalizeData, buildCreature, buildEnemy, TIER_BONUS } from './character.js';
 import { UNARMED } from './equipment.js';
@@ -151,9 +151,9 @@ export const BIG_HIT_SAVE = 'con';
 export const COVER_KB = 2;
 /** Own turns spent unconscious before death. */
 export const DOWN_TURNS_TO_DEATH = 3;
-/** v2: summons grow with the summoner — per summoner level above 1. */
-export const SUMMON_HP_PER_LEVEL = 3;
-export const SUMMON_DMG_PER_LEVEL = 1;
+/** v2: summons grow with the summoner — per summoner level above 1 (numbers: data/combat.js COMBAT.summon). */
+export const SUMMON_HP_PER_LEVEL = COMBAT.summon.hpPerLevel;
+export const SUMMON_DMG_PER_LEVEL = COMBAT.summon.dmgPerLevel;
 
 // ---------------------------------------------------------------- events
 

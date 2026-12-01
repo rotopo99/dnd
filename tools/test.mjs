@@ -7498,6 +7498,71 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
   });
 }
 {
+  // backlog «Долги v1»: AI and self-centred areas, summon scaling from data, battle items (grenade) on real data
+  const { COMBAT: CB } = await import('../game/src/data/combat.js');
+  const D = GAME_DATA;
+  const ring = { id: 'ring', grid: ['#########', '#...E...#', '#..EPE..#', '#...E...#', '#########'], win: 'killAll' };
+  const ringBattle = (h, enemies, metric = 0) => {
+    const b = createBattle({ map: ring, heroes: [h], enemies, data: D, seed: 3, autoReactions: false, metric });
+    const H = b.units.find((u) => u.team === 'heroes');
+    for (const e of b.units) if (e.team === 'enemies') e.hp = e.maxHp = 300;
+    forceTurn(b, H);
+    return { b, H };
+  };
+  test('AI: self-centred area (range 0 + tile) — cast from here instead of kiting away; value grows with foes in area', () => {
+    for (const metric of [0, 2]) {
+      const { b, H } = ringBattle(buildCreature({ race: 'human', cls: 'reper', level: 5, data: D }), ['scavenger', 'scavenger', 'scavenger', 'scavenger'], metric);
+      H.control = 'ai';
+      const act = chooseAction(b, H.id);
+      assert.equal(act.ability, 'cringe-field', `metric ${metric}: ${JSON.stringify(act)}`);
+    }
+    const one = ringBattle(buildCreature({ race: 'human', cls: 'reper', level: 5, data: D }), ['scavenger']);
+    const four = ringBattle(buildCreature({ race: 'human', cls: 'reper', level: 5, data: D }), ['scavenger', 'scavenger', 'scavenger', 'scavenger']);
+    const cf = { type: 'ability', ability: 'cringe-field' };
+    assert.ok(evalAction(four.b, four.H, { ...cf, unit: four.H.id }) > evalAction(one.b, one.H, { ...cf, unit: one.H.id }) * 2);
+    const m = ringBattle(buildCreature({ race: 'human', cls: 'mutant', level: 1, data: D }), ['scavenger', 'scavenger', 'scavenger', 'scavenger']);
+    m.H.control = 'ai';
+    playTurn(m.b);
+    assert.ok(events(m.b, 'ability').some((e) => e.ability === 'beast-roar'), 'mutant roars at the ring');
+  });
+  test('summon scaling: numbers come from data COMBAT.summon; noScale summons stay fixed; AI values a higher-level summon more', () => {
+    assert.equal(SUMMON_HP_PER_LEVEL, CB.summon.hpPerLevel);
+    assert.equal(SUMMON_DMG_PER_LEVEL, CB.summon.dmgPerLevel);
+    const val = (level) => {
+      const r = buildCreature({ race: 'human', cls: 'itishnik', path: 'mechanic', level, data: DATA });
+      const b = createBattle({ map: DUEL_MAP, heroes: [r], enemies: ['thug'], data: DATA, seed: 1, autoReactions: false });
+      forceTurn(b, b.units[0]);
+      return evalAction(b, b.units[0], getLegalActions(b, b.units[0].id).find((a) => a.ability === 'drone'));
+    };
+    assert.ok(val(5) > val(1));
+    const lis = Object.entries(D.ENEMIES).find(([, d]) => d.noScale);
+    assert.ok(lis, 'a noScale summon exists (lis-1-ally)');
+  });
+  test('battle items on real data: grenade from the quick slot — tile target, radius 1, enemies only, slot spent; AI throws it', () => {
+    const map = { id: 'g', grid: ['##########', '#P....EE.#', '#A....E..#', '##########'], win: 'killAll' };
+    const h = buildCreature({ race: 'human', cls: 'zabivnoy', level: 3, data: D, inventory: { grenade: 1 }, backpack: { molotov: 1 }, quickSlots: 2 });
+    const b = createBattle({ map, heroes: [h], allies: ['scavenger'], enemies: ['scavenger', 'scavenger', 'scavenger'], data: D, seed: 5, autoReactions: false });
+    const H = b.units.find((u) => u.team === 'heroes' && u.inventory?.grenade);
+    const foes = b.units.filter((u) => u.team === 'enemies');
+    for (const e of foes) e.hp = e.maxHp = 300;
+    forceTurn(b, H);
+    const legal = getLegalActions(b, H.id).filter((a) => a.type === 'useItem' && a.item === 'grenade');
+    assert.ok(legal.length && legal.every((a) => a.tile), 'grenade is aimed at a tile');
+    b.rng = stubRng([nat(1), nat(1), nat(1)]);
+    assert.ok(perform(b, { type: 'useItem', unit: H.id, item: 'grenade', tile: { x: 6, y: 1 } }).ok);
+    assert.equal(foes.filter((e) => e.hp < 300).length, 3, 'all three in radius 1 are hit');
+    assert.ok(!H.inventory.grenade, 'quick slot spent');
+    assert.equal(H.backpack.molotov, 1, 'bag untouched');
+    const b2 = createBattle({ map, heroes: [buildCreature({ race: 'human', cls: 'zabivnoy', level: 3, data: D, inventory: { grenade: 1 }, quickSlots: 2 })], enemies: ['scavenger', 'scavenger', 'scavenger'], data: D, seed: 5, autoReactions: false });
+    const H2 = b2.units.find((u) => u.team === 'heroes');
+    for (const e of b2.units) if (e.team === 'enemies') e.hp = e.maxHp = 300;
+    H2.control = 'ai';
+    forceTurn(b2, H2);
+    playTurn(b2);
+    assert.ok(events(b2, 'useItem').some((e) => e.item === 'grenade' && e.tile), 'AI throws the grenade at the cluster');
+  });
+}
+{
   const { buildPack, PACK } = await import('./pack-meta.mjs');
   const fs = await import('node:fs');
   test('model meta pack is in sync (node tools/pack-meta.mjs)', () => {

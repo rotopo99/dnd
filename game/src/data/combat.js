@@ -55,6 +55,9 @@ export const COMBAT = {
   cowardFactions: ['scavengers', 'pirates'],
   // fallback by the old profile / template role
   aiFallback: { melee: 'assault', ranged: 'sniper', caster: 'controller', support: 'support' },
+  // summons grow with the summoner (rules/combat.js scaleSummon): per summoner level above 1 — +hpPerLevel max HP,
+  // +dmgPerLevel to all damage (dmgBonus.all). A summon def with noScale stays fixed (content-wave7 lis-1-ally).
+  summon: { hpPerLevel: 3, dmgPerLevel: 1 },
   // minion per summoner id (else its own summon ability unit, else arch.summoner.fallback)
   minions: { 'cyber-demon': 'skrilet', 'tek-golem': 'skrilet', 'mutr-treant': 'skrilet', 'crg-collector-agent': 'skrilet', 'skrilet-5': 'skrilet' },
   // §6 (stage 2) optional objectives (rules/objectives.js). reward: xp — share of the battle XP, loot — extra loot rolls,
