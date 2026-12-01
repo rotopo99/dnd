@@ -1,6 +1,8 @@
 // 3D world map (Three.js; scenes/world-map.js draws the 2D overlay on top): the canon map (assets/world-map.jpg) on a
-// terrain mesh with relief from the image (navy = flat water with a slow shimmer, land rises from the coast + value
-// noise), toon node markers (instanced by shape, outline hulls), route ribbons draped on the terrain (dash by kind),
+// terrain mesh with relief from the image (navy = flat water with a slow shimmer, land steps up from the coast; dark brown
+// areas = mountains, grey-ish = hills, the rest plains; per-pixel toon hillshading from a height texture), node markers
+// (Blender low-poly GLB models of assets/models/map_markers.glb, instanced by shape, outline hulls; procedural stand-ins
+// while loading), route ribbons draped on the terrain (dash by kind),
 // fog of war from discovered / visited nodes, a hero figurine (GLB hero of the save, a pin while loading), night light.
 // One view per Three engine and context generation (built once, kept between map visits).
 //   worldMap3d(E, mapSpace, imgUrl) -> V {
@@ -11,12 +13,13 @@
 // Render on demand: only when the view / state / context changes, water at GFX.worldMap.q[level].waterFps.
 // Numbers: data/gfx.js GFX.worldMap. 1 world unit = 1 MAP_SPACE px; world x = mx - W/2, z = my - H/2 (north = -z).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GFX } from '../data/gfx.js';
 import { C } from '../ui/draw.js';
 import { gfxQuality } from '../gfx/quality.js';
 import { gfxPrefs } from '../gfx/settings.js';
-import { assembleCharacter, heroSpec, toonify, toonRamp, disposeCharacter } from './character.js';
+import { loadGLB } from './models.js';
+import { MODEL_DIR, assembleCharacter, heroSpec, toonify, toonRamp, disposeCharacter } from './character.js';
 
 const G = GFX.worldMap;
 const col = (k) => new THREE.Color(C[k] || k);
@@ -52,6 +55,14 @@ function shapes() {
   };
 }
 
+const shapeRx = G.shapeBy.map(([re, shape, icons]) => [new RegExp(re, 'i'), shape, icons]);
+/** Marker shape of a node: the kind's shape, a harbour town gets the pier, names refine it (factory / bunker / cyberspace crystal). */
+function shapeOf(n, kind) {
+  if (n.icon === 'fog' || !n.name) return kind;
+  for (const [re, shape, icons] of shapeRx) if (icons.includes(n.icon) && re.test(n.name)) return shape;
+  return n.port && n.icon === 'town' ? G.portShape : kind;
+}
+
 function hullMaterial(grow) {
   const m = new THREE.MeshBasicMaterial({ color: col('0'), side: THREE.BackSide, toneMapped: false });
   m.onBeforeCompile = (s) => {
@@ -63,22 +74,22 @@ function hullMaterial(grow) {
   return m;
 }
 
-const TERRAIN_VS = `varying vec2 vM; varying vec3 vN; varying vec3 vW; uniform vec2 uSize;
-void main() { vM = vec2(position.x / uSize.x + 0.5, position.z / uSize.y + 0.5); vN = normal; vW = position;
+const TERRAIN_VS = `varying vec2 vM; varying vec3 vW; uniform vec2 uSize;
+void main() { vM = vec2(position.x / uSize.x + 0.5, position.z / uSize.y + 0.5); vW = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const TERRAIN_FS = `uniform sampler2D uMap, uMask, uFog; uniform vec3 uL, uMute, uTint, uFogCol, uWaterCol; uniform vec2 uToon, uSteps;
+const TERRAIN_FS = `uniform sampler2D uMap, uMask, uFog; uniform vec3 uMute, uTint, uFogCol, uWaterCol;
 uniform float uMuteK, uNight, uTintK, uNightL, uTime, uWater;
-varying vec2 vM; varying vec3 vN; varying vec3 vW;
+varying vec2 vM; varying vec3 vW;
 void main() {
   vec3 c = mix(texture2D(uMap, vM).rgb, uMute, uMuteK);
-  float land = texture2D(uMask, vM).r;
-  float ndl = max(dot(normalize(vN), uL), 0.0);
-  float s = 0.5 * smoothstep(uSteps.x, uSteps.x + 0.06, ndl) + 0.5 * smoothstep(uSteps.y, uSteps.y + 0.06, ndl);
-  c *= mix(1.0, mix(uToon.x, uToon.y, s), smoothstep(0.35, 0.6, land));
+  vec2 lm2 = texture2D(uMask, vM).rg; // r = land, g = baked hillshade (x 0.5): toon steps of the key light on the relief, height tint
+  float land = lm2.r, lm = smoothstep(0.35, 0.6, land);
+  c *= lm2.g * 2.0;
   float w = 1.0 - smoothstep(0.3, 0.5, land);
   float wl = sin(vW.z * 0.3 + 3.0 * sin(vW.x * 0.025 + uTime * 0.5) + uTime * 0.9); // toon wave lines
   float wv = smoothstep(0.95, 0.995, wl) * (0.5 + 0.5 * sin(vW.x * 0.035 - vW.z * 0.01 - uTime * 0.4));
   c += w * uWater * wv * uWaterCol;
+  c += (1.0 - lm) * smoothstep(0.2, 0.42, land) * vec3(0.05, 0.09, 0.11); // shallows along the coast
   c = mix(c, c * uNightL * mix(vec3(1.0), uTint, uTintK), uNight);
   c = mix(c, uFogCol, texture2D(uFog, vM).a);
   gl_FragColor = vec4(c, 1.0);
@@ -103,6 +114,7 @@ function createView(E, MS, url) {
   const owned = []; // disposables
   const own = (x) => { owned.push(x); return x; };
   const V = { gen: E.gen, ready: false, area: { x: 0, y: 0, w: 1, h: 1 }, z: 1, ver: 0, frame: -1, water: 0, figV: 0 };
+  const parts = {};
   let hg = null, gw = 0, gh = 0, terrain = null, qLevel = null, mask = null, mapTex = null;
 
   // lights (markers / figurine; the terrain shades itself with the same key direction)
@@ -119,8 +131,8 @@ function createView(E, MS, url) {
   let fogSig = null;
 
   const TU = {
-    uMap: { value: null }, uMask: { value: null }, uFog: { value: fogTex }, uSize: { value: new THREE.Vector2(MW, MH) },
-    uL: { value: L }, uMute: { value: col('0') }, uMuteK: { value: G.mute }, uToon: { value: new THREE.Vector2(...G.toon) }, uSteps: { value: new THREE.Vector2(...G.steps) },
+    uMap: { value: null }, uMask: { value: null },  uFog: { value: fogTex }, uSize: { value: new THREE.Vector2(MW, MH) },
+    uMute: { value: col('0') }, uMuteK: { value: G.mute },
     uTint: { value: col(G.night.tint) }, uTintK: { value: G.night.tintK }, uNight: { value: 0 }, uNightL: { value: G.night.light },
     uFogCol: { value: col(G.fog.color) }, uTime: { value: 0 }, uWater: { value: 1 }, uWaterCol: { value: col(G.water.color).multiplyScalar(G.water.k) },
   };
@@ -143,11 +155,68 @@ function createView(E, MS, url) {
     inst[k] = { m, h, ids: [] };
     scene.add(h, m);
   }
+  // GLB markers (tools/blender/markers.py): one geometry per shape with vertex colours (material k<key>) + aAcc (1 = accent faces take
+  // the instance colour) + aGlow (g<key> materials are self-lit); the loader fills `inst` when the file arrives
+  const glbMat = own(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: toonRamp(), vertexColors: true }));
+  glbMat.toneMapped = false;
+  glbMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAcc; attribute float aGlow; varying float vGlow;')
+      .replace('#include <color_vertex>', 'vColor.rgb = mix(color.rgb, instanceColor.rgb, aAcc); vGlow = aGlow;\n#ifdef USE_COLOR_ALPHA\nvColor.a = 1.0;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * vColor.rgb * 0.85;');
+  };
+  glbMat.customProgramCacheKey = () => 'wmGlb';
   const pinMat = own(new THREE.MeshToonMaterial({ color: col(G.figure.pin), gradientMap: toonRamp() }));
   pinMat.toneMapped = false;
   const pin = new THREE.Group();
   pin.add(new THREE.Mesh(SH.pin, hullMat), new THREE.Mesh(SH.pin, pinMat));
   scene.add(pin);
+  // beacon under the hero: a flat ring + a translucent light column, so the party is found at any zoom
+  const ringMat = own(new THREE.MeshBasicMaterial({ color: col(G.figure.pin), transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  const beamMat = own(new THREE.MeshBasicMaterial({ color: col(G.figure.pin), transparent: true, opacity: G.figure.beamOpacity, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+  const beacon = new THREE.Group();
+  const ringG = own(new THREE.RingGeometry(0.82, 1, 32).rotateX(-Math.PI / 2)), ringG2 = own(new THREE.RingGeometry(0.4, 0.5, 24).rotateX(-Math.PI / 2));
+  const beamG = own(new THREE.CylinderGeometry(0.12, 0.7, 1, 18, 1, true).translate(0, 0.5, 0));
+  const r1 = new THREE.Mesh(ringG, ringMat), r2 = new THREE.Mesh(ringG2, ringMat), beam = new THREE.Mesh(beamG, beamMat);
+  r1.position.y = r2.position.y = 0.4; beam.scale.set(1, G.figure.beam / G.figure.ring, 1);
+  beacon.add(r1, r2, beam); beacon.renderOrder = 2; beam.renderOrder = 2;
+  scene.add(beacon);
+
+  const addGlb = (name, geo) => {
+    const hg2 = new THREE.BufferGeometry(); // outline hull: positions only, welded, smooth normals (no cracks on flat-shaded faces)
+    hg2.setAttribute('position', geo.attributes.position.clone());
+    const hull = mergeVertices(hg2, 1e-4); hull.computeVertexNormals();
+    own(geo); own(hull);
+    const m = new THREE.InstancedMesh(geo, glbMat, CAP), h = new THREE.InstancedMesh(hull, hullMat, CAP);
+    m.count = h.count = 0; m.frustumCulled = h.frustumCulled = false;
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
+    inst[name] = { m, h, ids: [], glb: true };
+    scene.add(h, m);
+  };
+  loadGLB(MODEL_DIR + G.glb).then((gltf) => {
+    if (V.dead) return;
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh || !o.parent) return;
+      const name = o.parent.isScene ? o.name : o.parent.name || o.name;
+      (parts[name] ||= []).push(o);
+    });
+    for (const [name, meshes] of Object.entries(parts)) {
+      const gs = meshes.map((o) => {
+        // Blender suffixes duplicate material names (k4.003): stripped
+        const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), mat = (o.material?.name || 'kA').replace(/\.\d+$/, ''), n = g.attributes.position.count, cl = new Float32Array(n * 3);
+        const key = mat.slice(1), acc = mat === 'A' ? 1 : 0, glow = mat[0] === 'g' ? 1 : 0;
+        if (!acc) tmpC.set(C[key] || '#ffffff'); else tmpC.set('#ffffff');
+        for (let i = 0; i < n; i++) cl.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+        g.setAttribute('aAcc', new THREE.BufferAttribute(new Float32Array(n).fill(acc), 1));
+        g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1));
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aAcc', 'aGlow'].includes(k)) g.deleteAttribute(k);
+        return g;
+      });
+      addGlb(name, mergeGeometries(gs));
+    }
+    nodeSig = ''; V.ver++; V.glb = true; // redraw the markers with the new shapes
+  }).catch((e) => console.warn('map markers', e?.message || e));
 
   // routes: one ribbon mesh (under-strokes first, then the coloured strokes)
   const RU = { uPx: { value: 1 }, uZ: { value: 1 }, uNight: { value: 0 }, uFog: { value: fogTex }, uSize: TU.uSize };
@@ -170,20 +239,28 @@ function createView(E, MS, url) {
     const cx = cv.getContext('2d', { willReadFrequently: true });
     cx.drawImage(img, 0, 0, gw, gh);
     const px = cx.getImageData(0, 0, gw, gh).data;
-    let land = new Float32Array(gw * gh);
+    let land = new Float32Array(gw * gh), mt = new Float32Array(gw * gh), hl = new Float32Array(gw * gh);
     for (let i = 0; i < gw * gh; i++) {
-      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
-      land[i] = b > r + G.waterB && 0.3 * r + 0.59 * g + 0.11 * b < G.waterLum ? 0 : 1;
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], lum = 0.3 * r + 0.59 * g + 0.11 * b;
+      const isLand = !(b > r + G.waterB && lum < G.waterLum);
+      land[i] = isLand ? 1 : 0;
+      const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(1, Math.max(r, g, b));
+      mt[i] = isLand ? 1 - sstep(G.mtLum[0], G.mtLum[1], lum) : 0; // dark brown = mountains
+      hl[i] = isLand ? 1 - sstep(G.hillSat[0], G.hillSat[1], sat) : 0; // grey-ish = hills
     }
-    for (let p = 0; p < G.blur; p++) { // box blur 3x3: coast slope
-      const o = new Float32Array(gw * gh);
-      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-        let s = 0, n = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < gw && Y < gh) { s += land[Y * gw + X]; n++; } }
-        o[y * gw + x] = s / n;
+    const blur = (a, passes) => { // box blur 3x3
+      for (let p = 0; p < passes; p++) {
+        const o = new Float32Array(gw * gh);
+        for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+          let s = 0, n = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < gw && Y < gh) { s += a[Y * gw + X]; n++; } }
+          o[y * gw + x] = s / n;
+        }
+        a = o;
       }
-      land = o;
-    }
+      return a;
+    };
+    land = blur(land, G.blur); mt = blur(mt, 3); hl = blur(hl, 2);
     const hash = (x, y) => { const h = Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 0; return (h % 10007) / 10007; };
     const vnoise = (x, y) => {
       const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
@@ -192,11 +269,26 @@ function createView(E, MS, url) {
     };
     hg = new Float32Array(gw * gh);
     const mk = new Uint8Array(gw * gh * 4);
+    let hMax = 0;
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
       const i = y * gw + x, n = 0.65 * vnoise(x / 9, y / 9) + 0.35 * vnoise(x / 3.5 + 17, y / 3.5 + 5);
-      const top = G.relief * (1 - G.noise + G.noise * n);
-      hg[i] = G.sea + (top - G.sea) * sstep(0.45, 1, land[i]);
-      mk[i * 4] = mk[i * 4 + 1] = mk[i * 4 + 2] = Math.round(land[i] * 255); mk[i * 4 + 3] = 255;
+      const ridge = 1 - Math.abs(2 * (0.6 * vnoise(x / 6 + 40, y / 6 + 9) + 0.4 * vnoise(x / 2.6 + 3, y / 2.6 + 71)) - 1); // ridged noise: crests
+      const k = G.noise, m = clamp01(mt[i] * 1.15), h = clamp01(hl[i]) * (1 - m);
+      const elev = G.plain * (1 - k + k * 2 * n) + G.hill * h * (0.5 + n) + G.mountain * m * (0.35 + 0.65 * ridge) * (0.7 + 0.5 * n);
+      hg[i] = G.sea + (G.cliff - G.sea + elev) * sstep(0.42, 0.6, land[i]);
+      hMax = Math.max(hMax, hg[i]);
+      mk[i * 4] = mk[i * 4 + 1] = mk[i * 4 + 2] = Math.round(clamp01(land[i]) * 255); mk[i * 4 + 3] = 255;
+    }
+    // hillshading baked per grid cell (the key light is fixed): the normal from the height field -> toon steps -> mask.g
+    const csx = MW / gw, csz = MH / gh, hAt = (x, y) => hg[Math.max(0, Math.min(gh - 1, y)) * gw + Math.max(0, Math.min(gw - 1, x))];
+    const range = hMax - G.sea;
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const i = y * gw + x, gx = ((hAt(x + 1, y) - hAt(x - 1, y)) / (2 * csx)) * G.slope, gz = ((hAt(x, y + 1) - hAt(x, y - 1)) / (2 * csz)) * G.slope;
+      const nl = Math.hypot(gx, 1, gz), ndl = Math.max(0, (-gx * L.x + L.y - gz * L.z) / nl);
+      const st = 0.5 * sstep(G.steps[0], G.steps[0] + 0.08, ndl) + 0.5 * sstep(G.steps[1], G.steps[1] + 0.08, ndl);
+      const lm = sstep(0.35, 0.6, clamp01(land[i])), hn = (hg[i] - G.sea) / range;
+      const shade = lm * (G.toon[0] + (G.toon[1] - G.toon[0]) * st) * (1 + G.heightTint * (hn * 2 - 0.5)) + (1 - lm);
+      mk[i * 4 + 1] = Math.round(clamp01(shade / 2) * 255);
     }
     mask = own(new THREE.DataTexture(mk, gw, gh, THREE.RGBAFormat));
     mask.magFilter = mask.minFilter = THREE.LinearFilter; mask.needsUpdate = true;
@@ -245,6 +337,7 @@ function createView(E, MS, url) {
     cam.lookAt(tx, 0, tz);
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   };
+  V.shapes = () => Object.entries(inst).filter(([, s]) => s.m.count).map(([k, s]) => `${k}${s.glb ? '*' : ''}:${s.m.count}`).join(' '); // debug: instanced shapes in use
   V.markerPx = () => G.marker.px * Math.pow(V.z, G.marker.grow);
   const unit = () => V.markerPx() / V.z; // world units per marker unit
   V.project = (mx, my, h = 0) => {
@@ -275,13 +368,13 @@ function createView(E, MS, url) {
   let nodeSig = '';
   V.setNodes = (list) => {
     const u = unit();
-    const sig = `${u.toFixed(3)}|${list.map((n) => `${n.id}${n.icon}${n.frame}${n.hover ? 1 : 0}${n.x | 0},${n.y | 0}`).join(';')}`;
+    const sig = `${u.toFixed(3)}|${list.map((n) => `${n.id}${n.icon}${n.frame}${n.fac ? 1 : 0}${n.hover ? 1 : 0}${n.x | 0},${n.y | 0}`).join(';')}`;
     if (sig === nodeSig) return;
     nodeSig = sig;
     for (const s of Object.values(inst)) { s.m.count = 0; s.h.count = 0; s.ids.length = 0; }
     const put = (s, x, y, h, k, color) => {
       const i = s.m.count++;
-      tmpS.setScalar(u * k);
+      tmpS.setScalar(u * k * (s.glb ? G.marker.glbK : 1));
       tmpM.compose(tmpP.set(x - MW / 2, h, y - MH / 2), tmpQ.identity(), tmpS);
       s.m.setMatrixAt(i, tmpM); s.m.setColorAt(i, color);
       if (s.hullOn) { s.h.setMatrixAt(s.h.count++, tmpM); }
@@ -290,11 +383,11 @@ function createView(E, MS, url) {
     const hullOn = !!G.q[gfxQuality()].hull;
     for (const s of Object.values(inst)) s.hullOn = hullOn;
     for (const n of list) {
-      const [shape, ck] = G.kinds[n.icon] || G.kinds.fog;
+      const [kind, ck] = G.kinds[n.icon] || G.kinds.fog, shape = shapeOf(n, kind);
       const k = n.hover ? G.marker.hover : 1, h0 = V.heightAt(n.x, n.y);
       const pi = put(inst.ped, n.x, n.y, h0, k, tmpC.set(n.frame));
-      const s = inst[shape] || inst.orb;
-      const i = put(s, n.x, n.y, h0 + 0.12 * u * k, k, tmpC.copy(col(ck)).multiplyScalar(n.hover ? 1.35 : 1));
+      const s = inst[shape] || inst[G.fallback[shape]] || inst.orb;
+      const i = put(s, n.x, n.y, h0 + 0.12 * u * k, k, tmpC.copy(s.glb && n.fac ? tmpC.set(n.frame) : col(ck)).multiplyScalar(n.hover ? 1.35 : 1));
       s.ids[i] = n.id; inst.ped.ids[pi] = n.id;
     }
     for (const s of Object.values(inst)) {
@@ -378,6 +471,7 @@ function createView(E, MS, url) {
     const show = fig.C && !!hero;
     pin.visible = !show;
     pin.position.set(px, h, pz); pin.scale.setScalar(u * 0.9);
+    beacon.position.set(px, h, pz); beacon.scale.setScalar(u * G.figure.ring);
     if (fig.C) {
       fig.C.root.visible = show;
       const s = (G.figure.px / V.z) * Math.pow(V.z, G.marker.grow) / (fig.C.height || 1.75);

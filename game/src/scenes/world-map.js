@@ -56,7 +56,8 @@ const ROAD_CLASH = new Set(['road', 'trail', 'wild']); // skirmishes.md: «вп�
 const TRAVEL_DAY_S = 0.22; // was 0.55: travel felt too long (human feedback 2026-11-08)
 const MAP_IMG = new URL('../../assets/world-map.jpg', import.meta.url).href;
 const ZOOM_MAX = 4;
-const BOTTOM = 178, TOP = 52;
+const BOTTOM = 118, TOP = 52; // bottom: the log (2 lines, all 5 on hover as an overlay) + the button row
+const LOG_H = 52, LOG_H_OPEN = 108;
 const PAN_KEYS = 600; // screen px / s
 /** District nodes are drawn on a ring around their parent (they share its map point). */
 const RING = 40;
@@ -746,7 +747,7 @@ export function createWorldMapScene() {
       ctx.stroke(); ctx.setLineDash([]);
     }
     // 3D: markers on the terrain (shape by icon, pedestal in the reputation frame colour)
-    if (V3) V3.setNodes(ids.map((id) => { const l = LOCATIONS[id], m = mapPos(id), f = locFaction(id); return { id, x: m.x, y: m.y, icon: iconOf(l, sv, sv.visited.includes(id), S.pflags), hover: S.hoverNode === id, frame: S.hoverNode === id ? C['5'] : f && sv.rep[f] != null ? tierColor(repTier(repOf(sv, f))) : C['4'] }; }));
+    if (V3) V3.setNodes(ids.map((id) => { const l = LOCATIONS[id], m = mapPos(id), f = locFaction(id); return { id, x: m.x, y: m.y, icon: iconOf(l, sv, sv.visited.includes(id), S.pflags), name: l.name, port: !!l.port, fac: !!f, hover: S.hoverNode === id, frame: S.hoverNode === id ? C['5'] : f && sv.rep[f] != null ? tierColor(repTier(repOf(sv, f))) : C['4'] }; }));
     const order = [...ids].sort((a, b) => prio(sv, b) - prio(sv, a));
     // QA v49 #15: active quest goals are marked (a district goal — on its city unless the ring is open)
     const { shown: qt, hidden: qHidden } = questMarks(sv, ids);
@@ -966,7 +967,11 @@ export function createWorldMapScene() {
       const rb = S.buttons.find((b) => b.id === 'rest');
       if (rb) { rb.disabled = !!S.travel || !canCampAt(sv.location); rb.reason = S.travel ? t('rest.travel') : t('rest.notHere'); }
       S.hover = hitButton(S.buttons, m);
-      if (m.clicked && !S.hover && m.y >= S.area.y && m.y < S.area.y + S.area.h) S.drag = { x: m.x, y: m.y, cx: S.cam.x, cy: S.cam.y, moved: false, grab: S.v3d?.unproject(m.x, m.y) };
+      { // the log shows its last 2 lines; the pointer over it opens all 5 over the map
+        const ly = game.height - BOTTOM + 6, oh = S.logHover ? LOG_H_OPEN : LOG_H;
+        S.logHover = !!m.inside && m.x >= 16 && m.x < 16 + S.logW && m.y >= ly + LOG_H - oh && m.y < ly + LOG_H && !S.hover;
+      }
+      if (m.clicked && !S.hover && !S.logHover && m.y >= S.area.y && m.y < S.area.y + S.area.h) S.drag = { x: m.x, y: m.y, cx: S.cam.x, cy: S.cam.y, moved: false, grab: S.v3d?.unproject(m.x, m.y) };
       if (S.drag && m.down) {
         const dx = m.x - S.drag.x, dy = m.y - S.drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 6) S.drag.moved = true;
@@ -993,7 +998,7 @@ export function createWorldMapScene() {
         if (!S.travel) S.skip = false;
         return;
       }
-      const inMap = !S.hover && m.inside && m.y >= S.area.y && m.y < S.area.y + S.area.h;
+      const inMap = !S.hover && !S.logHover && m.inside && m.y >= S.area.y && m.y < S.area.y + S.area.h;
       S.hoverClash = inMap ? clashAtMouse(sv, m.x, m.y) : null;
       S.hoverNode = inMap && !S.hoverClash ? nodeAt(sv, m.x, m.y) : null;
       if (m.clicked && S.hover) { S.drag = null; if (S.hover.disabled) { if (S.hover.reason) game.toast(S.hover.reason, 'c'); return; } play('uiClick'); nav(game, S.hover.id); return; }
@@ -1057,9 +1062,12 @@ export function createWorldMapScene() {
       else if (S.hoverClash && !S.travel) drawClashCard(ctx, sv, W, H);
       // bottom: log + buttons
       ctx.fillStyle = C['0']; ctx.fillRect(0, H - BOTTOM, W, BOTTOM);
-      panel(ctx, 16, H - BOTTOM + 6, S.logW, 108, C['1'], C['2']);
-      S.log.forEach((l, i) => text(ctx, fit(ctx, l.text, S.logW - 24), 28, H - BOTTOM + 12 + i * LINE, C[l.color] || C['4']));
-      if (!S.log.length) text(ctx, fit(ctx, t('map.hint'), S.logW - 24), 28, H - BOTTOM + 12, C['3']);
+      {
+        const oh = S.logHover ? LOG_H_OPEN : LOG_H, ly = H - BOTTOM + 6 + LOG_H - oh, lines = S.log.slice(-(S.logHover ? 5 : 2));
+        panel(ctx, 16, ly, S.logW, oh, C['1'], C['2']);
+        lines.forEach((l, i) => text(ctx, fit(ctx, l.text, S.logW - 24), 28, ly + 6 + i * LINE, C[l.color] || C['4']));
+        if (!lines.length) text(ctx, fit(ctx, t('map.hint'), S.logW - 24), 28, ly + 6, C['3']);
+      }
       for (const b of S.buttons) { button(ctx, b, S.hover === b); if (b.tip) hotspot(b.x, b.y, b.w, b.h, b.tip); }
       // QA v9 B9: the zoom hint sits in the map's bottom-left corner, not under the buttons
       const zh = `${t('map.zoom')} ×${S.cam.z.toFixed(1)} · ${t('map.panHint')}`;
