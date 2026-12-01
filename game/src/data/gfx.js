@@ -167,6 +167,19 @@ export const GFX = {
     // skyK), warm pools; floor — minimum light multiplier of night / storm / dusk (QA v48: runs too dark; visual only,
     // the sight range stays WEATHER.tod / weather vis); fogMax — extra depth fog share in low-visibility weather
     night: { ambient: 0.8, point: 3.2, dist: 1.6, tint: 'g', tintK: 0.45, moon: 'f', sky: 'g', skyK: 0.5, warmK: 1.2, floor: 0.85, fogMax: 0.1 },
+    // per-biome light (STYLE «Окружение 3D»): key / hemisphere-sky palette key mixed in by k (subtle tint of the day light),
+    // dir — key light direction override (camera-relative like GFX.shadow.dir: lower sun = longer shadows)
+    biomeLight: {
+      wasteland: { key: 'a', k: 0.2, sky: 'm', ks: 0.18, dir: [-0.6, 1.15, 0.3] },
+      'ruins-city': { key: 'm', k: 0.12, sky: '4', ks: 0.15, dir: [-0.55, 1.3, 0.3] },
+      snow: { key: 'f', k: 0.1, sky: 'h', ks: 0.2 },
+      swamp: { key: 'j', k: 0.1, sky: 'k', ks: 0.22, dir: [-0.5, 1.35, 0.35] },
+      'mutant-forest': { key: 'b', k: 0.12, sky: 'j', ks: 0.22, dir: [-0.5, 1.3, 0.35] },
+      'bunker-interior': { key: 'a', k: 0.16, sky: '3', ks: 0.1 },
+      factory: { key: 'a', k: 0.12, sky: '3', ks: 0.12, dir: [-0.6, 1.2, 0.3] },
+      port: { key: 'f', k: 0.1, sky: 'h', ks: 0.14 },
+      cyberspace: { key: 'h', k: 0.22, sky: 'f', ks: 0.25 },
+    },
     particleGlow: 2.4,
     // software GL (SwiftShader / llvmpipe — fill rate): no bloom / GTAO, shadow map size x shadow; `?hq=1` keeps full quality
     soft: { bloom: false, gtao: false, shadow: 0.5 },

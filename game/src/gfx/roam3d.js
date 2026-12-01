@@ -70,7 +70,7 @@ export function roam3d(game, R) {
     A = S.r3 = {
       time: 0, follow3: true, focus3: null, lights3: null, v3: null, objSig: '', pseudo: new Map(), prev: new Map(),
       b: { grid, gridVersion: 0, noBreak: true, units: [], traps: [], barrels: grid.barrels || [], surfaces: null, zones: [], data: {}, objects: null,
-        map: { grid: R.map.grid, props: R.map.props || [], biome: R.map.biome, wallH: GFX.roam.wall, objs3: [], tod: 'day', weather: 'clear' } },
+        map: { grid: R.map.grid, props: R.map.props || [], biome: R.map.biome, wallH: GFX.roam.wall, town: ['city', 'village', 'hub', 'port', 'camp'].includes(R.map.type), objs3: [], tod: 'day', weather: 'clear' } },
       dispOf: (u) => u,
       L: { area: R.area, camArea: R.camArea, cell: 32 },
     };

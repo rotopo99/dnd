@@ -137,6 +137,15 @@ export class MeshBuilder {
     this.tri([x1, y0, z1], [x1, y0, z0], [x1, y1, zm], ramp, { inside: ins });
     return this;
   }
+  /** Wedge with the ridge along z (over x = (x0+x1)/2) — roofs of walls running along z. */
+  wedgeZ(x0, y0, z0, x1, y1, z1, ramp, o = {}) {
+    const xm = (x0 + x1) / 2, ins = [xm, y0 + (y1 - y0) / 3, (z0 + z1) / 2], ab = o.ao ?? 0.5;
+    this.quad([x0, y0, z0], [x0, y0, z1], [xm, y1, z1], [xm, y1, z0], ramp, { inside: ins, ao: [ab, ab, 0, 0] });
+    this.quad([x1, y0, z1], [x1, y0, z0], [xm, y1, z0], [xm, y1, z1], ramp, { inside: ins, ao: [ab, ab, 0, 0] });
+    this.tri([x1, y0, z0], [x0, y0, z0], [xm, y1, z0], ramp, { inside: ins });
+    this.tri([x0, y0, z1], [x1, y0, z1], [xm, y1, z1], ramp, { inside: ins });
+    return this;
+  }
   /** Append another builder translated by (dx, dy, dz). */
   add(mb, dx = 0, dy = 0, dz = 0) {
     const base = this.n;

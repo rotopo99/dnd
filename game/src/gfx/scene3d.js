@@ -26,11 +26,12 @@ import { MeshBuilder, OverlayBuilder, uploadMesh, freeMesh, uploadOverlay, reset
 import { createCamera, fitCamera, rotateCamera, zoomCamera, updateCamera, viewProj, project, pickCell, basis, panCamera, centerCamera } from './camera.js';
 export { worldOf, buildChunk, buildEdges, nearMask, cutCells, topAt, TEAM, chunkSig, inView };
 import { ramp, propModel, propTop } from './models.js';
+import { glbEpoch } from './glbprops.js';
 import { unitTemplate } from './units3d.js';
 import { gpuAtlas, faceCol, FACE_COLS } from './faces.js';
 import { poseBones, animActive, aimOf, trackWalk } from './anim.js';
 import { buildFx, particleMesh, weatherFx, emitAmbient } from './fx3d.js';
-import { floorTone, floorExtras, scatterCell, wallBlock, buildBackdrop, lampsOf, lampGlow, ambientFx } from './env3d.js';
+import { floorTone, floorExtras, scatterCell, groundDrops, wallBlock, buildBackdrop, lampsOf, lampGlow, ambientFx } from './env3d.js';
 import { gfxMode, gfxPrefs, setGfxPref, markGfxBroken, gfxEngine } from './settings.js';
 import { qualityPreset } from './quality.js';
 import { createPost } from './post.js';
@@ -192,6 +193,7 @@ function worldOf(b) {
   // extra static models baked into the chunks (roam: stalls, beds, stashes, gates ...): {x, y, mb, sig}
   const objs = b.map.objs3 || [];
   const Wd = { biome, kind, floor, obst, props, alive, edge, objs, wallH, under, w: g.w, h: g.h };
+  Wd.town = !!b.map.town;
   Wd.lamps = lampsOf(Wd, b);
   return Wd;
 }
@@ -252,7 +254,12 @@ function buildChunk(Wd, cx0, cy0) {
       return Math.min(1, (a + c + (a && c ? 1 : d)) / 3);
     });
     const fr = k === 'water' ? rWater : k === 'deep' ? rDeep : k === 'deck' ? ramp('8') : k === 'exit' ? ramp('6') : floorTone(Wd, x, y, f);
-    mb.quad([x, f, y], [x, f, y + 1], [x + 1, f, y + 1], [x + 1, f, y], fr, { ao, inside: [x + 0.5, f - 1, y + 0.5] });
+    const gd = groundDrops(Wd), gW = w + 1, d0 = gd[y * gW + x], d1 = gd[(y + 1) * gW + x], d2 = gd[(y + 1) * gW + x + 1], d3 = gd[y * gW + x + 1];
+    if (d0 || d1 || d2 || d3) { // rolling ground: two triangles over the dropped corners
+      const P = [[x, f + d0, y], [x, f + d1, y + 1], [x + 1, f + d2, y + 1], [x + 1, f + d3, y]], ins = [x + 0.5, f - 1, y + 0.5];
+      if ((hv >>> 7) & 1) { mb.tri(P[0], P[1], P[2], fr, { ao: [ao[0], ao[1], ao[2]], inside: ins }); mb.tri(P[0], P[2], P[3], fr, { ao: [ao[0], ao[2], ao[3]], inside: ins }); }
+      else { mb.tri(P[0], P[1], P[3], fr, { ao: [ao[0], ao[1], ao[3]], inside: ins }); mb.tri(P[1], P[2], P[3], fr, { ao: [ao[1], ao[2], ao[3]], inside: ins }); }
+    } else mb.quad([x, f, y], [x, f, y + 1], [x + 1, f, y + 1], [x + 1, f, y], fr, { ao, inside: [x + 0.5, f - 1, y + 0.5] });
     floorExtras(mb, Wd, x, y);
     scatterCell(mb, Wd, x, y);
     // side faces down to lower neighbours (and the map border)
@@ -337,7 +344,7 @@ export function battle3d(game, S) {
   }
   X.stale?.delete(S);
   const V = S.v3, b = S.b;
-  const gv = `${b.gridVersion || 0}|${b.objects?.size || 0}`;
+  const gv = `${b.gridVersion || 0}|${b.objects?.size || 0}|${glbEpoch()}`;
   if (V.gv !== gv && three) { V.world = worldOf(b); V.gv = gv; } // three/battle.js rebuilds its scene from V.world
   if (V.gv !== gv) {
     V.world = worldOf(b); V.gv = gv;

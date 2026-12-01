@@ -10,6 +10,7 @@
 //   buildBackdrop(Wd, bg)              -> { ground: MeshBuilder, groups: [{mask, mb}] } sky-less horizon beyond the map
 //   lampsOf(b, Wd) / lampGlow(...)     light sources + soft glow pools; ambientFx(...) — dust / ash / spores / sparks
 import { GFX } from '../data/gfx.js';
+import { glbModel } from './glbprops.js';
 import { biomeTones } from '../assets/tilesets.js';
 import { MeshBuilder, OverlayBuilder, rampRGB, keyRGB } from './mesh.js';
 import { VERT } from './gl.js';
@@ -290,14 +291,73 @@ function pipe(mb, side, x, y, f, v, r, rmp) {
   }
 }
 
+const HVAR = [1, 0.9, 1.12, 1.0, 1.22, 0.95];
 const WSTYLE = { brick: { rag: 0.34, plinth: true, pipe: 0.2 }, slab: { rag: 0.12, plinth: true, pipe: 0.3 }, corrug: { rag: 0.14, plinth: true, pipe: 0.25 }, rock: { rag: 0.4, plinth: false, pipe: 0 }, data: { rag: 0, plinth: true, pipe: 0 } };
 const wstyleOf = (biome, tones) => (tones.wall === 'trees' ? null : WSTYLE[tones.wall] || WSTYLE.rock);
 
+// ---------------------------------------------------------------- gentle relief of open ground
+const ROLL = { wasteland: 0.1, snow: 0.09, swamp: 0.07, 'mutant-forest': 0.09, 'ruins-city': 0.05 }; // max drop of a cell corner, m
+/**
+ * Corner heights of the floor (Float32Array (w+1) x (h+1), <= 0): rolling ground of the open biomes. Only corners whose four
+ * cells are plain floor / grass / rubble of one level without props or objects drop, so walls, props and level steps stay
+ * flat and sealed; cell centres keep the nominal height (units stand on it).
+ */
+export function groundDrops(Wd) {
+  if (Wd.gdrop) return Wd.gdrop;
+  const amp = ROLL[Wd.biome] || 0, W = Wd.w + 1, d = new Float32Array(W * (Wd.h + 1));
+  if (amp) {
+    const busy = new Set();
+    for (const p of Wd.props) for (let i = 0; i < (p.w || 1); i++) for (let j = 0; j < (p.h || 1); j++) busy.add((p.y + j) * Wd.w + p.x + i);
+    for (const o of Wd.objs) busy.add(o.y * Wd.w + o.x);
+    const ok = (x, y) => { if (x < 0 || y < 0 || x >= Wd.w || y >= Wd.h) return false; const i = y * Wd.w + x, k = Wd.kind[i]; return (k === 'floor' || k === 'field' || k === 'rubble') && !busy.has(i); };
+    for (let cy = 0; cy <= Wd.h; cy++) for (let cx = 0; cx <= Wd.w; cx++) {
+      if (!ok(cx - 1, cy - 1) || !ok(cx, cy - 1) || !ok(cx - 1, cy) || !ok(cx, cy)) continue;
+      const f = Wd.floor[cy * Wd.w + cx];
+      if (Wd.floor[(cy - 1) * Wd.w + cx] !== f || Wd.floor[cy * Wd.w + cx - 1] !== f || Wd.floor[(cy - 1) * Wd.w + cx - 1] !== f) continue;
+      const n = 0.5 + 0.25 * Math.sin(cx * 0.62 + Math.sin(cy * 0.37) * 1.7) + 0.25 * Math.sin(cy * 0.53 + cx * 0.23 + 1.1);
+      d[cy * W + cx] = -amp * n * n;
+    }
+  }
+  Wd.gdrop = d;
+  return d;
+}
+
+/** Gabled roof along a straight run of corrugated walls (shacks), flat parapet + rooftop kit on slabs / data walls. */
+function roofOf(mb, Wd, x, y, yt, kind, wa, wb, hv) {
+  const isW = (xx, yy) => (xx < 0 || yy < 0 || xx >= Wd.w || yy >= Wd.h ? true : Wd.kind[yy * Wd.w + xx] === 'wall');
+  const ex = isW(x - 1, y) || isW(x + 1, y), ez = isW(x, y - 1) || isW(x, y + 1);
+  if (kind === 'corrug' && ex !== ez) { // pitched roof, the ridge along the run, eaves overhang the open sides
+    const o = 0.06, rf = Wd.biome === 'snow' ? ramp('5') : ramp(Wd.biome === 'port' ? '3' : '7'), rt = ramp(wb);
+    if (ex) mb.wedge(x, yt - 0.02, y - o, x + 1, yt + 0.3, y + 1 + o, rf);
+    else mb.wedgeZ(x - o, yt - 0.02, y, x + 1 + o, yt + 0.3, y + 1, rf);
+    if (hv % 7 === 0) mb.box(x + 0.4, yt + 0.28, y + 0.4, x + 0.56, yt + 0.58, y + 0.56, rt, { ao: 0 }); // chimney
+    return;
+  }
+  if (kind === 'brick' || kind === 'rock') return;
+  mb.bevelBox(x - 0.02, yt - 0.03, y - 0.02, x + 1.02, yt + 0.06, y + 1.02, 0.02, ramp(wa), { top: ramp(wb) }); // cornice lip
+  const pick = hv % 11, names = kind === 'data' ? ['rt_antenna', 'rt_dish'] : ['rt_vent', 'rt_ac', 'rt_tank', 'rt_pipes', 'rt_antenna', 'rt_dish'];
+  if (pick < names.length) { const g = glbModel(names[pick], ramp('3'), ramp('4'), { rot: (hv >>> 4) & 3 }); if (g) mb.add(g, x, yt + 0.05, y); }
+}
+/** Wall-mounted lamp / awning / sign / planks (GLB, authored on the z = 0 plane, protruding to +z). */
+function wallDecor(mb, kind, s, x, y, f, h3) {
+  const r = h3 % 23;
+  let name = null;
+  if (kind === 'slab' || kind === 'data') name = r === 2 || r === 9 ? 'w_lamp' : r === 5 ? 'w_sign' : null;
+  else if (kind === 'brick' || kind === 'corrug') name = r === 2 || r === 11 ? 'w_lamp' : r === 6 ? 'w_awning' : r === 14 ? 'w_pallets' : null;
+  if (!name) return;
+  const g = glbModel(name, ramp('7'), ramp('8'), { rot: [0, 2, 3, 1][s] });
+  if (!g) return;
+  mb.add(g, x + [0, 0, 1, -1][s], f, y + [1, -1, 0, 0][s]); // sides: 0 +z, 1 -z, 2 +x, 3 -x
+}
+
 /** Wall cell (modular segment): block with a ragged top, plinth, biome face detail, pipes, openings, ruined sections. */
 export function wallBlock(mb, Wd, x, y, low, wa, wb) {
-  const tones = biomeTones(Wd.biome), wc = tones.wc, f = Wd.floor[y * Wd.w + x], H = Wd.wallH || G.wall;
-  const st = wstyleOf(Wd.biome, tones), hv = hash2(x, y, 3);
+  const tones = biomeTones(Wd.biome), wc = tones.wc, f = Wd.floor[y * Wd.w + x];
+  const kindW = Wd.town && tones.wall === 'rock' ? 'corrug' : tones.wall; // settlements of the open biomes: plated shacks with roofs
+  const st = kindW === 'trees' ? null : WSTYLE[kindW] || WSTYLE.rock, hv = hash2(x, y, 3);
   if (low) { mb.bevelBox(x, f, y, x + 1, f + G.cut, y + 1, 0.04, ramp(wa), { top: ramp(wb) }); return; }
+  // buildings differ in height: one factor per 4x4 block of the map (stone / rock walls stay natural)
+  const H = (Wd.wallH || G.wall) * (st.rag >= 0.4 ? 1 : HVAR[hash2((x / 4) | 0, (y / 4) | 0, 77) % HVAR.length]);
   const ruined = st.rag > 0 && hv % 13 === 5, rag = st.rag;
   const top = ruined ? H * 0.52 : H - (st.rag ? rag * (0.3 + 0.7 * ((hv >>> 5) % 100) / 100) * 0.7 : 0);
   mb.bevelBox(x, f, y, x + 1, f + top, y + 1, G.bevel, ramp(wa), { top: ramp(wb) });
@@ -316,6 +376,7 @@ export function wallBlock(mb, Wd, x, y, low, wa, wb) {
       mb.bevelBox(x0, f + top - 0.03, z0, x0 + wdt, f + H - ((h2 >>> 14) % 8) / 100, z0 + wz, 0.03, ramp(wa), { top: ramp(wb) });
     }
   }
+  if (!ruined && rag < 0.4 && Wd.biome !== 'mutant-forest') roofOf(mb, Wd, x, y, f + top, kindW, wa, wb, hv);
   // exposed faces
   const kindAt = (xx, yy) => (xx < 0 || yy < 0 || xx >= Wd.w || yy >= Wd.h ? 'out' : Wd.kind[yy * Wd.w + xx]);
   for (let s = 0; s < 4; s++) {
@@ -326,7 +387,7 @@ export function wallBlock(mb, Wd, x, y, low, wa, wb) {
       const [a, b] = [fp(s, x, y, 0, 0.05), fp(s, x, y, 1, 0)];
       mb.box(Math.min(a[0], b[0]), f, Math.min(a[1], b[1]), Math.max(a[0], b[0]), f + 0.2, Math.max(a[1], b[1]), ramp('1'), { top: ramp('2'), ao: 0.3 });
     }
-    if (tones.wall === 'brick') {
+    if (kindW === 'brick') {
       const brick = ramp(wc.brick), mort = rampRGB(['1', wc.mortar, wc.mortar]), dark = rampRGB(['1', '6', '6']);
       for (let r = 0; r < 6; r++) { // courses: mortar line + a few lighter / darker bricks
         const v = 0.28 + r * 0.22; if (v > hh) break;
@@ -345,7 +406,7 @@ export function wallBlock(mb, Wd, x, y, low, wa, wb) {
         face(mb, s, x, y, f, 0.26, 0.74, 0.0, 0.98, 0.007, ramp('3'));
         face(mb, s, x, y, f, 0.3, 0.7, 0.0, 0.94, 0.012, rampRGB(['0', '0', '1']));
       }
-    } else if (tones.wall === 'slab') {
+    } else if (kindW === 'slab') {
       const seam = rampRGB([wc.seam, wc.seam, wc.seam]), band = ramp(wc.dark);
       for (const a of [0.0, 0.5]) face(mb, s, x, y, f, a, a + 0.025, lo, hh, 0.004, seam);
       face(mb, s, x, y, f, 0, 1, 0.5, 0.56, 0.005, band);
@@ -356,13 +417,13 @@ export function wallBlock(mb, Wd, x, y, low, wa, wb) {
         face(mb, s, x, y, f, 0.2, 0.8, 0.7, 1.15, 0.007, ramp('2'));
         face(mb, s, x, y, f, 0.25, 0.75, 0.75, 1.1, 0.012, rampRGB(['i', 'i', 'h']));
       } else if (h3 % 7 === 2) { face(mb, s, x, y, f, 0.3, 0.7, 0.0, 0.95, 0.007, ramp('1')); face(mb, s, x, y, f, 0.34, 0.66, 0.0, 0.9, 0.012, ramp('2')); }
-    } else if (tones.wall === 'corrug') {
+    } else if (kindW === 'corrug') {
       const rib = ramp(wc.hi), rust = rampRGB(['1', '6', '7']);
       for (let a = 0.05; a < 1; a += 0.2) face(mb, s, x, y, f, a, a + 0.07, lo, hh, 0.004, rib);
       for (let k = 0; k < 3; k++) { const hb = hash2(x * 3 + k, y + s, 15); if (hb % 3) continue; const a = (hb >>> 4) % 85 / 100; face(mb, s, x, y, f, a, a + 0.06, hh - 0.2 - (hb >>> 9) % 70 / 100, hh, 0.007, rust); }
       for (const v of [0.3, hh - 0.08]) for (let k = 0; k < 5; k++) { const [rx, rz] = fp(s, x, y, 0.1 + k * 0.2, 0.012); mb.box(rx - 0.018, f + v, rz - 0.018, rx + 0.018, f + v + 0.035, rz + 0.018, ramp('4'), { ao: 0 }); }
       if (h3 % 9 === 3) { face(mb, s, x, y, f, 0.15, 0.85, 0.0, 1.05, 0.007, ramp('2')); for (let v = 0.12; v < 1; v += 0.14) face(mb, s, x, y, f, 0.15, 0.85, v, v + 0.02, 0.012, ramp('1')); }
-    } else if (tones.wall === 'data') {
+    } else if (kindW === 'data') {
       const gl = rampRGB([wc.glow, wc.glow, wc.glow]), dim = rampRGB(['i', 'i', 'i']);
       face(mb, s, x, y, f, 0.08, 0.1, lo, hh, 0.005, dim, { glow: true });
       face(mb, s, x, y, f, 0.9, 0.92, lo, hh, 0.005, dim, { glow: true });
@@ -374,10 +435,11 @@ export function wallBlock(mb, Wd, x, y, low, wa, wb) {
       for (let r = 0; r < 3; r++) { const v = 0.2 + r * 0.42 + ((h3 >>> (r * 3)) % 10) / 100; if (v < hh) face(mb, s, x, y, f, 0, 1, v, v + 0.05 + r * 0.01, 0.004, r % 2 ? hiR : dkR); }
       if (h3 % 3 === 0) { const [bx, bz] = fp(s, x, y, 0.3 + (h3 >>> 4) % 40 / 100, 0.06); mb.bevelBox(bx - 0.17, f, bz - 0.17, bx + 0.17, f + 0.34 + (h3 >>> 9) % 20 / 100, bz + 0.17, 0.05, ramp(wc.face), { top: ramp(wc.top) }); }
     }
+    if (hh > 1.15 && !ruined) wallDecor(mb, kindW, s, x, y, f, h3);
     // pipes and cables along the wall
     if (st.pipe > 0 && hh > 0.8) {
       const run = s < 2 ? rnd((x / 4) | 0, y, 40 + s) : rnd((y / 4) | 0, x, 40 + s);
-      if (run < st.pipe) pipe(mb, s, x, y, f, 0.55 + (s < 2 ? (x / 4 | 0) : (y / 4 | 0)) % 3 * 0.3, 0.045, ramp(tones.wall === 'brick' ? '7' : '3'));
+      if (run < st.pipe) pipe(mb, s, x, y, f, 0.55 + (s < 2 ? (x / 4 | 0) : (y / 4 | 0)) % 3 * 0.3, 0.045, ramp(kindW === 'brick' ? '7' : '3'));
       else if (h3 % 8 === 4) { const [cx, cz] = fp(s, x, y, 0.2 + (h3 >>> 6) % 60 / 100, 0.02); mb.cyl(cx, f + hh - 0.5, cz, 0.5, 0.014, ramp('1'), { seg: 4, ao: 0 }); }
     }
   }

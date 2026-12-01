@@ -500,7 +500,7 @@ export function drawBattleThree(E, game, S, opts) {
   // lights: key (shadow caster) and fill camera-relative like the old renderer; night / dusk dims + point lights
   const T3 = GFX.three, { r: rr, f } = basis(cam), rel = (D) => { const v = new THREE.Vector3(rr[0] * D[0] - f[0] * D[2], D[1], rr[2] * D[0] - f[2] * D[2]); return v.normalize(); };
   const ctr = new THREE.Vector3(Wd.w / 2, 0, Wd.h / 2), R = Math.hypot(Wd.w, Wd.h) / 2 + GFX.shadow.pad + 1;
-  const kd = rel(GFX.shadow.dir);
+  const BL = T3.biomeLight[Wd.biome] || null, kd = rel(BL?.dir || GFX.shadow.dir);
   T.key.position.copy(ctr).addScaledVector(kd, 60); T.key.target.position.copy(ctr);
   T.fill.position.copy(ctr).addScaledVector(rel(GFX.fill.dir), 60); T.fill.target.position.copy(ctr);
   T.key.target.updateMatrixWorld(); T.fill.target.updateMatrixWorld();
@@ -522,8 +522,11 @@ export function drawBattleThree(E, game, S, opts) {
   const nc = colorOf(WEATHER.tod[tod]?.overlay?.[0] || '0');
   const moon = vis.dark ? amount / NT.amount : 0; // night: cold moonlight key, blue sky
   T.hemi.color.copy(colorOf(T3.hemi.sky)).lerp(vis.dark ? colorOf(T3.night.sky) : nc, vis.dark ? moon * T3.night.skyK : amount * 0.6);
+  if (BL && !vis.dark) T.hemi.color.lerp(colorOf(BL.sky), BL.ks * (1 - amount));
   T.hemi.groundColor.copy(colorOf(T3.hemi.ground));
-  T.key.color.copy(colorOf(T3.keyColor)).lerp(colorOf(T3.night.moon), moon * 0.7);
+  T.key.color.copy(colorOf(T3.keyColor));
+  if (BL && !prefs.reduceFx) T.key.color.lerp(colorOf(BL.key), BL.k * (1 - amount));
+  T.key.color.lerp(colorOf(T3.night.moon), moon * 0.7);
   const ls = amount && vis.dark ? (S.lights3 || lightSources(b)).slice(0, NT.max) : [];
   if (ls.length && !T.points.length) for (let k = 0; k < NT.max; k++) { const pl = new THREE.PointLight(colorOf(NT.warm), 0, 1, 2); T.scene.add(pl); T.points.push(pl); }
   T.points.forEach((pl, k) => {

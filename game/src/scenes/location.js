@@ -61,6 +61,7 @@ import { openRadio as openAir, radioBadge } from './radio.js'; // (openRadio bel
 import { openFind } from './finds.js';
 import { radioFresh, radioEnterChance, radioRestChance } from '../world/radio.js';
 import { nodeFinds, findsAt } from '../world/lore.js';
+import { hasDiorama, makeDiorama, drawDiorama } from '../gfx/diorama3d.js';
 
 const heroOf = (sv) => heroBuild(sv.hero); // portraits v2: build for drawHeroPortrait
 
@@ -844,7 +845,14 @@ export function createLocationScene(rawId, opts = {}) {
     render(game) {
       const { ctx, width: W, height: H } = game;
       const sv = save(game);
-      clear(ctx, W, H);
+      // 3D backdrop of a menu-only node (gfx/diorama3d.js): the generated camp behind a dim veil; otherwise the flat background
+      let dio = false;
+      if (!S.roam && hasDiorama(loc) && (S.dioTry || 0) < 120) { // Three may still be loading: retry for ~2 s, then stay flat
+        S.dio ||= makeDiorama(game, locId, loc);
+        if (!S.dio) S.dioTry = (S.dioTry || 0) + 1;
+        dio = !!S.dio && drawDiorama(game, S.dio, 1 / 60);
+      }
+      if (dio) { ctx.clearRect(0, 0, W, H); ctx.fillStyle = 'rgba(20,20,28,0.45)'; ctx.fillRect(0, 0, W, H); } else clear(ctx, W, H);
       const ox = S.ox, oy = S.oy;
       const reg = REGIONS[loc.region];
       const f = locFaction(locId);

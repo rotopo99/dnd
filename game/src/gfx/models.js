@@ -8,6 +8,7 @@
 import { GFX } from '../data/gfx.js';
 import { PROPS, propGrid } from '../assets/props.js';
 import { MeshBuilder, rampRGB } from './mesh.js';
+import { glbHas, glbModel } from './glbprops.js';
 
 const rampCache = new Map();
 export function ramp(k) {
@@ -44,14 +45,17 @@ export function propTop(id) {
 }
 
 const cache = new Map();
+const GLB_PROPS = new Set(['crate', 'crate-stack', 'barrel', 'barrel-toxic', 'lamp', 'fence', 'lada', 'moskvich', 'sandbags', 'dumpster', 'generator', 'tire-pile', 'bench', 'kiosk']);
 export function propModel(id) {
   let mb = cache.get(id);
-  if (mb) return mb;
+  if (mb && (mb.glb || !glbHas(id))) return mb;
+  const [k1, k2] = propColors(id);
+  const A = ramp(k1), B = ramp(k2), dark = ramp('1'), steel = ramp('3');
+  // low-poly Blender version (gfx/glbprops.js, tools/blender/props.py); the procedural one below is the fallback
+  if (glbHas(id) && GLB_PROPS.has(id)) { mb = glbModel(id, A, B); mb.glb = true; cache.set(id, mb); return mb; }
   mb = new MeshBuilder();
   const p = PROPS[id] || { w: 1, h: 1 };
   const W = p.w || 1, D = p.h || 1, top = propTop(id);
-  const [k1, k2] = propColors(id);
-  const A = ramp(k1), B = ramp(k2), dark = ramp('1'), steel = ramp('3');
   const m = 0.08; // inset from the footprint edge
   const wheels = (n, r = 0.17) => {
     for (let i = 0; i < n; i++) {
@@ -180,10 +184,12 @@ const objCache = new Map();
  * Model of a roam object (world/roam-gen.js MARKERS) in cell space (0..1, y up): stall, bed, stash (closed / opened),
  * bench (workbench), terminal, fire, well, transit, boat. Gates of exits — gfx/roam3d.js (they span the exit cells).
  */
+const GLB_OBJ = { stall: 'stall', terminal: 'terminal', well: 'well', bench: 'workbench' };
 export function roamObjModel(type, variant = '') {
   const key = `${type}|${variant}`;
   let mb = objCache.get(key);
-  if (mb) return mb;
+  if (mb && (mb.glb || !glbHas(GLB_OBJ[type]))) return mb;
+  if (GLB_OBJ[type] && glbHas(GLB_OBJ[type])) { mb = glbModel(GLB_OBJ[type], ramp('8'), ramp('6')); mb.glb = true; objCache.set(key, mb); return mb; }
   mb = new MeshBuilder();
   const dark = ramp('1'), steel = ramp('3'), wood = ramp('7'), wood2 = ramp('6');
   switch (type) {
