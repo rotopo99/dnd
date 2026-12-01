@@ -11,6 +11,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const N = +opt('--n', 20), SEED = +opt('--seed', 1), SIZES = opt('--sizes', '3,4').split(',').map(Number);
 const ROAMMAP = opt('--map', 'roam') === 'roam';
 const encs = GAME_DATA.ENCOUNTERS;
+const { bossScale } = await import('../../game/src/world/wave4.js');
 // --map roam: the real battle (cut of the node's free map, foes ROAM.battle.foeGap tiles toward the nearest exit), as wave5.mjs --map roam
 const { roamMapFor } = await import('../../game/src/world/roam.js'); const { roamBattleMap } = await import('../../game/src/world/roam-battle.js');
 const { ROAM } = await import('../../game/src/data/world/roam.js'); const { parseMap, blocksMove, T_WATER, T_HAZARD } = await import('../../game/src/rules/grid.js');
@@ -31,7 +32,8 @@ function roamMap(locId, size, nFoes, rng) {
 }
 function rate(enc, n, seedBase, size, roam) {
   const list = enc.enemies; for (const id of list) if (!GAME_DATA.ENEMIES[id] && ENEMIES_V3[id]) GAME_DATA.ENEMIES[id] = ENEMIES_V3[id];
-  const foes = list.slice(0, Math.ceil(list.length * size / 4));
+  // BALANCE-wave8 §1: the game's small-party boss rule (scenes/world-battle.js encounterSetup → world/wave4.js bossScale)
+  const foes = bossScale(size, enc.id, list.slice(0, Math.ceil(list.length * size / 4)), GAME_DATA.ENEMIES);
   const rng = createRng(seedBase * 104729 + enc.id.length * 31 + size + (enc.id.charCodeAt(enc.id.length - 1) * 977));
   let w = 0, rounds = 0;
   for (let t = 0; t < n; t++) {

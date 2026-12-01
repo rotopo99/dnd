@@ -561,10 +561,11 @@ list.push(
   enc('v4-mon-lake', 'Суунарссок, хозяин озёр (матёрый)', 12, null, ['lake-monsters-m18'], [MON('sun', 12), spawn(12), spawn(12)], { scale: 0.6 }),
   enc('v4-mon-sea', 'Арингли, морской змей (древний)', 16, null, ['sea-monsters-m19'], [MON('ari', 16), spawn(16), spawn(16)], { scale: 0.6 }),
   enc('v4-cyber-guard', 'Киберспейс: сторожа Судьи', 18, 'cult', ['kiberspeys'], [N('cult-firewall', 18), N('cult-datawraith', 18), N('cult-datawraith', 18), N('cult-soul-reaper', 18)]),
-  // финал Акта III: перекрывает 'w-cc-finale' из enemies.js (reduce — за каждый выключенный терминал)
+  // финал Акта III: перекрывает 'w-cc-finale' из enemies.js (reduce — за каждый выключенный терминал;
+  // BALANCE-wave8 §2, решение режиссёра 2026-12-01: один ветеран — все терминалы выключены → 6 врагов, P4 ~77%)
   { id: 'w-cc-finale', name: 'Главный узел: Третий исход', level: 20, faction: 'cult', places: ['cc-node'],
     enemies: ['boss-judge-avatar', V('cult', 'elite', 20), N('cult-skrilet-prime', 20), N('cult-skrilet-prime', 20), V('cult', 'vet', 20), V('cult', 'vet', 20), V('cult', 'vet', 20)],
-    reduce: [V('cult', 'vet', 20), V('cult', 'vet', 20), V('cult', 'vet', 20), N('cult-skrilet-prime', 20), N('cult-skrilet-prime', 20)] },
+    reduce: [V('cult', 'vet', 20)] },
 );
 export const ENCOUNTERS_V4 = Object.fromEntries(list.map((x) => [x.id, x]));
 

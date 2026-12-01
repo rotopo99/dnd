@@ -5,6 +5,8 @@
 //                              ≤ units allied units and ≤ volleys volley triggers a wave (bottom EVE_MODS rows first); the rest — a toast only
 //   bossPhases(save, enemies)  balance-finale.md §2: phase triggers of the bosses in the list (BOSS_PHASES of data/enemies-v4.js)
 //   smallParty(size, encId, enemies, ENEMIES, flagAllies)  §3: → { enemies (bosses hpPct), allies } for a party of ≤ smallParty.size
+//   bossScale(size, encId, enemies, ENEMIES)  BALANCE-wave8 §1: boss fight of a small party — WORLD_RULES.bossScale[size]
+//                              (drop minions, boss hpPct); skips smallParty.enc encounters and fights without a boss
 //   doorFarewell(save)         §5 at the Door (mq3-court door stage): loy ≥ 20 — support line, loy < −20 — the companion leaves
 //   doorBonus(save, skills)    §5 a supporting companion (door-support-<id>, still active) whose class specialty is among the
 //                              skills: → { n (R.door.bonus, not stacked), npc, skill } | null; quests.goalDc / cine.checkDc: DC − n
@@ -22,6 +24,7 @@ import { SPECIALIZATIONS } from '../data/skills.js';
 import { GAME_DATA } from '../data/index.js';
 import { BOSS_PHASES } from '../data/enemies-v4.js';
 import { skillCheck } from '../rules/skills.js';
+import { WORLD_RULES } from '../data/world/rules.js';
 import { memberUnit } from './state.js';
 import { w5EveMods, w5DoorLine, w5EveLines } from './wave5.js'; // content-wave5 R1–R4: bread / crown / proxy rows, Zoya & Zarya lines
 import { w6EveMods, w6EveLines } from './wave6.js'; // content-wave6 R1/R3: Laika's wolf, the Judge weaker / stronger, Fyokla / Grozd lines
@@ -94,6 +97,25 @@ export function smallParty(size, encId, enemies = [], ENEMIES = {}, flagAllies =
     return { ...(typeof e === 'object' ? e : {}), enemy: id, hpPct: Math.round((e?.hpPct || 1) * k * 100) / 100 };
   });
   return { enemies: out, allies: Array(n).fill(S.ally) };
+}
+
+/** BALANCE-wave8 §1: a boss fight (any foe with `boss`) of a party of `size` — WORLD_RULES.bossScale[size]: the last
+ *  dropMinions non-boss foes leave (≥ 1 foe stays), bosses get max HP × bossHpPct. Encounters of smallParty.enc keep
+ *  their own rule (no double cut). ENEMIES — enemy defs. → a new list (the input is not mutated). */
+export function bossScale(size, encId, enemies = [], ENEMIES = {}) {
+  const S = WORLD_RULES.bossScale?.[size];
+  if (!S || R.smallParty?.enc?.includes(encId)) return enemies;
+  const isBoss = (e) => { const id = String(baseOf(e)); return !!(ENEMIES[id.split('^')[0]]?.boss || ENEMIES[id]?.boss); };
+  if (!enemies.some(isBoss)) return enemies;
+  let out = [...enemies];
+  for (let d = S.dropMinions || 0; d > 0 && out.length > 1; d--) {
+    const i = out.findLastIndex((e) => !isBoss(e));
+    if (i < 0) break;
+    out.splice(i, 1);
+  }
+  const k = S.bossHpPct ?? 1;
+  if (k !== 1) out = out.map((e) => (isBoss(e) ? { ...(typeof e === 'object' ? e : {}), enemy: baseOf(e), hpPct: Math.round((e?.hpPct || 1) * k * 100) / 100 } : e));
+  return out;
 }
 
 /** §5: companions at the Door. Mutates the party (a cold companion leaves). → [{ npc, kind: 'support'|'leave', line }]. */

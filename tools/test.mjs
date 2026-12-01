@@ -648,7 +648,7 @@ test('summons grow with summoner level', () => {
     perform(b, { type: 'ability', unit: b.units[0].id, ability: 'drone' });
     const s = b.units.find((u) => u.kind === 'summon');
     assert.equal(s.maxHp, DATA.ENEMIES.drone.hp + SUMMON_HP_PER_LEVEL * (level - 1));
-    assert.equal(s.dmgBonus.all, SUMMON_DMG_PER_LEVEL * (level - 1));
+    assert.equal(s.dmgBonus.all, Math.floor(SUMMON_DMG_PER_LEVEL * (level - 1)));
   }
 });
 test('skillCheck: spec adv + prof, related normal + prof, other dis; talent bonus and adv', () => {
@@ -6687,6 +6687,40 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     assert.equal(W4.smallParty(2, 'enc-cyber-priest-strong', ['a'], GAME_DATA.ENEMIES).allies.length, 2);
     assert.equal(W4.smallParty(4, 'w-eve-1', ['a'], GAME_DATA.ENEMIES).allies.length, 0);
     assert.equal(W4.smallParty(3, 'w-cc-finale', ['a'], GAME_DATA.ENEMIES, 1).allies.length, 0, 'finale: flag allies replace it');
+  });
+  const { WORLD_RULES: W8R } = await import('../game/src/data/world/rules.js');
+  const { encounterEnemies: w8Enc } = await import('../game/src/world/data.js');
+  const { CLASSES: W8C } = await import('../game/src/data/classes/index.js');
+  const { MAPS: W8M } = await import('../game/src/data/index.js');
+  const W8E = (await import('../game/src/data/enemies.js')).ENEMIES;
+  test('wave8 balance: duo/trio boss scale, finale reduce, save-based Q of ecolog/cybertech, prologue map copies', () => {
+    const WORLD_RULES = W8R, encounterEnemies = w8Enc, CLASSES = W8C, MAPS = W8M, ENB = W8E;
+    const BS = WORLD_RULES.bossScale, E = GAME_DATA.ENEMIES;
+    // §1: party of 2 — one minion fewer, boss HP ×0.55; party of 3 — boss HP ×0.8; 4 — unchanged
+    const list = ['boss-crg-chief', 'crg-elite-l16', 'crg-elite-l16'];
+    assert.deepEqual(W4.bossScale(2, 'x', list, E), [{ enemy: 'boss-crg-chief', hpPct: BS[2].bossHpPct }, 'crg-elite-l16']);
+    assert.deepEqual(W4.bossScale(3, 'x', list, E), [{ enemy: 'boss-crg-chief', hpPct: BS[3].bossHpPct }, 'crg-elite-l16', 'crg-elite-l16']);
+    assert.equal(W4.bossScale(4, 'x', list, E), list);
+    assert.deepEqual(W4.bossScale(2, 'x', ['boss-crg-chief'], E), [{ enemy: 'boss-crg-chief', hpPct: BS[2].bossHpPct }], 'a lone boss keeps its place');
+    assert.equal(W4.bossScale(2, 'x', ['crg-elite-l16', 'crg-elite-l16'], E).length, 2, 'no boss — no change');
+    assert.equal(W4.bossScale(2, 'v4-boss-collector', list, E), list, 'smallParty encounters keep their own rule');
+    assert.ok(Object.values(BS).every((r) => r.bossHpPct > 0 && r.bossHpPct <= 1));
+    // §2: live v4 finale — all five terminals closed leave 6 foes for a party of 4 (one veteran less)
+    assert.equal(encounterEnemies('w-cc-finale', 4).length, 7);
+    assert.equal(encounterEnemies('w-cc-finale', 4, { reduce: 5 }).length, 6);
+    // §3: first skill is a save spell, half on save
+    for (const [c, id, sv] of [['ecolog', 'thorns', 'dex'], ['cybertech', 'one-dim-shot', 'wil']]) {
+      const a = CLASSES[c].abilities.find((x) => x.id === id);
+      assert.deepEqual([a.roll, a.save, a.onSave], ['save', sv, 'half'], id);
+    }
+    // §4: prologue b2 +1 dmg, b3 +2 attack +1 dmg (map-local copies, same ids); b1 untouched by wave 8
+    for (const e of MAPS['prologue-2'].enemies) assert.equal(e.weapon.dice, `${ENB[e.id].weapon.dice}+1`, e.id);
+    for (const e of MAPS['prologue-3'].enemies) {
+      assert.equal(e.weapon.dice, `${ENB[e.id].weapon.dice}+1`, e.id);
+      assert.equal(e.weapon.attack, ENB[e.id].weapon.attack + 2, e.id);
+      assert.equal(e.hp, ENB[e.id].hp, e.id);
+    }
+    assert.deepEqual(MAPS['prologue-3'].enemies.map((e) => e.id), ['acolyte', 'cultist', 'cultist']);
   });
   test('wave4 battle triggers: barge volley hits the densest enemy cluster, the hub terminal raises the fallen at 25%', () => {
     const tr = W4.eveSetup(mk({ 'harmony-pir': true, 'saved-terminal': true }), 'w-eve-1', []).triggers;

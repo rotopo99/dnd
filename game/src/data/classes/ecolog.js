@@ -46,10 +46,11 @@ export default {
   ],
   abilities: [
     // ---------- Общие ----------
+    // BALANCE-wave8 §3: спас вместо броска атаки (в ближнем бою атака шла с помехой — ловушка для Q)
     A({ id: 'thorns', name: 'Шипы', level: 1, cost: 0, action: 'action',
-      range: 8, target: 'enemy', roll: 'attack',
+      range: 8, target: 'enemy', roll: 'save', save: 'dex', onSave: 'half',
       effects: [{ op: 'damage', dice: '1d6', dmgType: 'pierce', bonus: 'castMod' }],
-      desc: 'Из земли бьют шипы: 1d6 + ТВД колющего. Без затрат ЭНР.',
+      desc: 'Из земли бьют шипы: 1d6 + ТВД колющего (спасбросок ЛОВ — половина). Без затрат ЭНР.',
       canon: 'rules/spellcasting.md' }),
     A({ id: 'poison-ivy', name: 'Ядовитый плющ', level: 1, cost: 2, action: 'action',
       range: 8, target: 'enemy', roll: 'save', save: 'con',

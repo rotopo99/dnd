@@ -69,3 +69,10 @@ Reading: +19 at L20 shortens summon-class fights by 0.7-1.1 rounds (arbiter 4.0 
 
 ## Open / not done
 - Naive-click prologue rates for b2/b3 under the proposals; best-gear finale `--small 1` with the new `reduce`; duo rule with the real `smallParty` allies.
+
+## Решения режиссёра (2026-12-01, внесено в код)
+1. **Босс у малой партии** — `WORLD_RULES.bossScale` (`data/world/rules.js`), логика `world/wave4.js bossScale`, вызов в `scenes/world-battle.js encounterSetup` до `smallParty`. Размер 1–2: −1 миньон (босс остаётся, ≥ 1 враг), ЗДР босса ×0.55; размер 3: ЗДР босса ×0.8; 4 — без изменений. Энкаунтеры `WAVE4_RULES.smallParty.enc` и бои без `boss` не трогаются. `pacing.mjs` (n 20, учитывает правило): boss P2 **52%** / 7.1 р, P3 **54%** / 9.1 р, P4 79% / 8.9 р. Слабое место: boss L2 P2 8% (2 энкаунтера).
+2. **Финал v4**: `w-cc-finale.reduce = [V('cult','vet',20)]` — все терминалы сняты → 6 врагов. `finale.mjs` (best-gear, n 20/класс; сценарии терминалов теперь через живой `encounterEnemies(reduce)`): P4 0/3/5 терм. 86/85/85%; P3 `--small 1` 70/78/78%. Starter-kits (§2 выше): P4 ~77%.
+3. **Шипы / Одномерный выстрел** — спас ЛОВ / ТВД, половина при успехе (`data/classes/ecolog.js`, `cybertech.js`). `classes-v4.mjs` n 40 (до → после): solo L10 эколог 56→57%, кибертех 72→73% (полоса прочих 46–68%), L20 54→52%, 54→56% (45–72%); P3 L10/L20 эколог 98/99, кибертех 88/88 (80–99%). В пределах ±5 п.п.; кости не урезались.
+4. **Пролог**: локальные копии в `data/maps/prologue-2.js` (урон +1) и `prologue-3.js` (атака +2, урон +1), `TUNE` в файле; b1 без изменений. Наивный клик (`casters-start.mjs` n 100, среднее по 11 классам, до → после): b2 **55→46%**, b3 **60→32%**; b3 наивно: техномант 31→5%, итишник 23→1%, кибертех 38→15%, эколог 51→19%. С Q: b3 техномант 20%, итишник 8%. ИИ-герой b2 86–99%, b3 62–97%. **Риск**: для наивного игрока-кастера b3 почти непроходим — держится на подсказках.
+5. **Призывы**: `COMBAT.summon.dmgPerLevel` 0.75, бонус округляется вниз (`rules/combat.js scaleSummon`), +14 на L20.

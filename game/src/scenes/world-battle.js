@@ -4,7 +4,7 @@
 // Battle size and map follow world.md «Контракт UI»: first ceil(n × s / 4) enemies; map — ENCOUNTERS[id].map,
 // else battle.map, else LOCATIONS[loc].battleMap, else a generated arena.
 import { cineBefore } from './cinema.js';
-import { eveSetup, eveTerrainMap, bossPhases, smallParty } from '../world/wave4.js';
+import { eveSetup, eveTerrainMap, bossPhases, smallParty, bossScale } from '../world/wave4.js';
 import { cineEncounter, cineBattleSkip } from '../world/cine-hooks.js';
 import { radioBattle } from '../world/radio.js';
 import { applyWithdrawal } from '../rules/aftermath.js';
@@ -62,7 +62,8 @@ export function encounterSetup(save, encId) {
   allies.push(...(ENCOUNTERS[encId]?.allies || []));
   // content-wave4.md §2: the Raytsentr waves of mq4-eve — allies, enemy ЗДР and party buffs by earlier choices
   const eve = eveSetup(save, encId, cineEncounter(save, encId, encounterEnemies(encId, partySize(save), { reduce })));
-  const sp = smallParty(partySize(save), encId, eve.enemies, ENEMIES, allies.length);
+  // BALANCE-wave8 §1: boss fights of a party of 2–3 (WORLD_RULES.bossScale; smallParty encounters keep their own rule)
+  const sp = smallParty(partySize(save), encId, bossScale(partySize(save), encId, eve.enemies, ENEMIES), ENEMIES, allies.length);
   // balance-finale.md §2: boss phases (hp triggers) next to the wave triggers
   return { enemies: sp.enemies, allies: [...allies, ...eve.allies, ...sp.allies], buffs: eve.buffs, notes: eve.notes,
     triggers: [...(eve.triggers || []), ...bossPhases(save, sp.enemies)] };

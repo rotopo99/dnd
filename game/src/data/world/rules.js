@@ -21,6 +21,10 @@ export const WORLD_RULES = {
   cyberspace: { baseDc: 13, nodes: 3, needed: 2, maxMarks: 3, mrlPerMark: 2, returnFrac: 0.5, robFrac: 0.1, uniqueMax: 5,
     skills: ['meditation', 'judge', 'hacking', 'religion'], encounter: 'w-cyberspace' },
   finale: { encounter: 'w-cc-finale', minParty: 3 },
+  // BALANCE-wave8 §1 (director 2026-12-01): boss fights (a foe with `boss`) for a small party, by party size —
+  // dropMinions: last non-boss foes removed (≥ 1 foe kept), bossHpPct: boss max HP ×. Encounters of
+  // WAVE4_RULES.smallParty.enc are skipped (their own rule). world/wave4.js bossScale.
+  bossScale: { 1: { dropMinions: 1, bossHpPct: 0.55 }, 2: { dropMinions: 1, bossHpPct: 0.55 }, 3: { dropMinions: 0, bossHpPct: 0.8 } },
   talentFallbackCredits: 100, // quest talentChoice with nothing allowed for the hero → credits instead
   blackMarket: ['rare-parts', 'lockpick-set', 'grenade', 'servo-parts'],
   // content-wave1.md: radio «partyDown» window (days), lore finds shown per node entry, secret progress steps («1/3…3/3»)

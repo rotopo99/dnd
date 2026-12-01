@@ -45,10 +45,11 @@ export default {
   ],
   abilities: [
     // ---------- Общие ----------
+    // BALANCE-wave8 §3: спас вместо броска атаки (в ближнем бою атака шла с помехой — ловушка для Q)
     A({ id: 'one-dim-shot', name: 'Одномерный выстрел', level: 1, cost: 0, action: 'action',
-      range: 8, target: 'enemy', roll: 'attack',
+      range: 8, target: 'enemy', roll: 'save', save: 'wil', onSave: 'half',
       effects: [{ op: 'damage', dice: '1d10', dmgType: 'cyber', bonus: 'castMod' }],
-      desc: 'Плоский луч из киберспейса: 1d10 + ИНТ кибер. Без затрат ЭНР.',
+      desc: 'Плоский луч из киберспейса: 1d10 + ИНТ кибер (спасбросок ТВД — половина). Без затрат ЭНР.',
       canon: 'extra/specialties.md' }),
     A({ id: 'soul-theft', name: 'Похищение души', level: 1, cost: 3, action: 'action',
       range: 8, target: 'enemy', roll: 'attack',

@@ -16,6 +16,7 @@ import { gearScore } from '../../game/src/world/best-gear.js';
 import { createRng } from '../../game/src/rules/rng.js';
 import { COMBAT } from '../../game/src/data/combat.js';
 import { eveSetup, bossPhases, smallParty } from '../../game/src/world/wave4.js';
+import { encounterEnemies } from '../../game/src/world/data.js';
 
 const args = process.argv.slice(2); const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const N = +opt('--n', 20), SEED = +opt('--seed', 1), SIZE = +opt('--size', 4), PREP = +opt('--prep', 0), CLS = opt('--cls', null), SMALL = +opt('--small', 0);
@@ -63,8 +64,9 @@ const SC = {
   'w-eve-3': { lvl: 18, enc: 'w-eve-3', en: (s) => scale(E('w-eve-3'), s) },
   'cyber-priest-gate': { lvl: 18, enc: 'enc-cyber-priest-strong', en: (s) => scale(E('enc-cyber-priest-strong'), s), boss: 'boss-' },
   'cyber-priest-sokr': { lvl: 19, enc: 'v4-boss-cyber-priest', en: (s) => scale(E('v4-boss-cyber-priest'), s), boss: 'boss-' },
-  'judge-normal(3 term)': { lvl: 20, enc: 'w-cc-finale', en: (s) => scale(ENCOUNTERS_V4['w-cc-finale'].enemies.filter((_, i) => i < 7 - 3 || i === 0), s), boss: 'boss-' },
-  'judge-normal(5 term: boss alone)': { lvl: 20, enc: 'w-cc-finale', en: () => [E('w-cc-finale')[0]], boss: 'boss-' },
+  // terminals: the live rule world/data.js encounterEnemies(reduce) — BALANCE-wave8 §2: reduce = one veteran
+  'judge-normal(3 term)': { lvl: 20, enc: 'w-cc-finale', en: (s) => encounterEnemies('w-cc-finale', s, { reduce: 3 }), boss: 'boss-' },
+  'judge-normal(5 term)': { lvl: 20, enc: 'w-cc-finale', en: (s) => encounterEnemies('w-cc-finale', s, { reduce: 5 }), boss: 'boss-' },
   'judge-normal(0 term)': { lvl: 20, enc: 'w-cc-finale', en: (s) => scale(E('w-cc-finale'), s), boss: 'boss-' },
   'judge-hard(incarnate)': { lvl: 20, enc: 'w-cc-finale', en: (s) => { const l = scale(E('w-cc-finale'), s); const id = l[0]; const e = GAME_DATA.ENEMIES[id]; const nid = `${id}^inc`; GAME_DATA.ENEMIES[nid] ||= { ...e, id: nid, hp: Math.round(e.hp * 1.25) }; return [nid, ...l.slice(1)]; }, boss: 'boss-' },
   'collector': { lvl: 16, enc: 'v4-boss-collector', en: (s) => scale(E('v4-boss-collector'), s), boss: 'boss-' },

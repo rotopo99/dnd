@@ -2148,13 +2148,13 @@ function abilityMove(b, u, op, spec) {
   }
 }
 
-/** v2: +SUMMON_HP_PER_LEVEL max HP and +SUMMON_DMG_PER_LEVEL damage per summoner level above 1. */
+/** v2: +SUMMON_HP_PER_LEVEL max HP and +SUMMON_DMG_PER_LEVEL damage per summoner level above 1 (damage floored to an integer). */
 export function scaleSummon(s, ownerLevel) {
   const lv = Math.max(0, (ownerLevel || 1) - 1);
   if (!lv) return s;
   s.maxHp += SUMMON_HP_PER_LEVEL * lv;
   s.hp = s.maxHp;
-  s.dmgBonus = { ...s.dmgBonus, all: (s.dmgBonus.all || 0) + SUMMON_DMG_PER_LEVEL * lv };
+  s.dmgBonus = { ...s.dmgBonus, all: (s.dmgBonus.all || 0) + Math.floor(SUMMON_DMG_PER_LEVEL * lv) };
   s.summonerLevel = ownerLevel;
   return s;
 }
