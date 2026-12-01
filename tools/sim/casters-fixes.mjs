@@ -37,3 +37,16 @@ FIXES['proposed'] = (c) => {
   FIXES['itish-q-turret'](c);
 };
 FIXES['proposed-noq'] = (c) => { FIXES.proposed(c); };
+// wave8 (docs/BALANCE-wave8.md section 3): the first skill of ecolog / cybertech is a ranged *attack roll* spell — adjacent foes give
+// disadvantage (attackMode: !melee && enemyAdjacent), so Q at melee range (46% vs the sickle's 65%) loses to a plain click.
+const tweak = (cls, id, f) => ({ CLASSES }) => { const a = CLASSES[cls].abilities.find((x) => x.id === id); f(a); };
+const toSave = (save, half = true) => (a) => { a.roll = 'save'; a.save = save; if (half) a.onSave = 'half'; };
+FIXES['w8-thorns-save'] = ({ CLASSES }) => tweak('ecolog', 'thorns', toSave('dex'))({ CLASSES });
+FIXES['w8-thorns-save-con'] = ({ CLASSES }) => tweak('ecolog', 'thorns', toSave('con'))({ CLASSES });
+FIXES['w8-shot-save'] = ({ CLASSES }) => tweak('cybertech', 'one-dim-shot', toSave('wil'))({ CLASSES });
+FIXES['w8-shot-save-dex'] = ({ CLASSES }) => tweak('cybertech', 'one-dim-shot', toSave('dex'))({ CLASSES });
+FIXES['w8-first-save'] = (c) => { FIXES['w8-thorns-save'](c); FIXES['w8-shot-save'](c); };
+FIXES['w8-whisper-first'] = ({ CLASSES }) => { const a = CLASSES.cybertech.abilities; const i = a.findIndex((x) => x.id === 'judge-whisper'); a.unshift(...a.splice(i, 1)); };
+// bigger cantrip dice in addition
+FIXES['w8-first-save-d8'] = (c) => { FIXES['w8-first-save'](c); for (const [k, id] of [['ecolog', 'thorns'], ['cybertech', 'one-dim-shot']]) tweak(k, id, (a) => { a.effects = a.effects.map((e) => (e.op === 'damage' ? { ...e, dice: k === 'ecolog' ? '1d8' : '1d10' } : e)); })(c); };
+FIXES['w8-first-save-nohalf'] = ({ CLASSES }) => { tweak('ecolog', 'thorns', toSave('dex', false))({ CLASSES }); tweak('cybertech', 'one-dim-shot', toSave('wil', false))({ CLASSES }); };

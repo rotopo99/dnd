@@ -47,6 +47,7 @@ function naiveTurn(b, id, useQ) {
     const offensive = (a) => ['enemy', 'tile'].includes(a.target) && (a.effects || []).some((e) => ['damage', 'weapon', 'drain'].includes(e.op));
     const q = useQ && (useQ === 'turret' ? u.abilities.find((a) => a.id === 'deploy-turret') : useQ === 'dmg' ? u.abilities.find((a) => a.action !== 'reaction' && offensive(a)) : u.abilities.find((a) => a.action !== 'reaction'));
     const qa = q ? acts.filter((a) => a.type === 'ability' && a.ability === q.id && (a.target ? b.byId[a.target].team === 'enemies' : a.tile)) : [];
+    if (qa.length && qa[0].target) qa.sort((p, q2) => dist(u, b.byId[p.target]) - dist(u, b.byId[q2.target])); // wave8: focus the nearest foe like the click policy (the unsorted list spread damage)
     if (qa.length && !qa[0].target) qa.sort((p, q2) => Math.min(...foes.map((f) => dist(p.tile, f))) - Math.min(...foes.map((f) => dist(q2.tile, f))));
     if (qa.length) { if (!perform(b, qa[0]).ok) break; continue; }
     const atk = acts.filter((a) => a.type === 'attack' && a.target).sort((p, q2) => dist(u, b.byId[p.target]) - dist(u, b.byId[q2.target]));

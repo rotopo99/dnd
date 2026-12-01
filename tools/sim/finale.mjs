@@ -64,6 +64,7 @@ const SC = {
   'cyber-priest-gate': { lvl: 18, enc: 'enc-cyber-priest-strong', en: (s) => scale(E('enc-cyber-priest-strong'), s), boss: 'boss-' },
   'cyber-priest-sokr': { lvl: 19, enc: 'v4-boss-cyber-priest', en: (s) => scale(E('v4-boss-cyber-priest'), s), boss: 'boss-' },
   'judge-normal(3 term)': { lvl: 20, enc: 'w-cc-finale', en: (s) => scale(ENCOUNTERS_V4['w-cc-finale'].enemies.filter((_, i) => i < 7 - 3 || i === 0), s), boss: 'boss-' },
+  'judge-normal(5 term: boss alone)': { lvl: 20, enc: 'w-cc-finale', en: () => [E('w-cc-finale')[0]], boss: 'boss-' },
   'judge-normal(0 term)': { lvl: 20, enc: 'w-cc-finale', en: (s) => scale(E('w-cc-finale'), s), boss: 'boss-' },
   'judge-hard(incarnate)': { lvl: 20, enc: 'w-cc-finale', en: (s) => { const l = scale(E('w-cc-finale'), s); const id = l[0]; const e = GAME_DATA.ENEMIES[id]; const nid = `${id}^inc`; GAME_DATA.ENEMIES[nid] ||= { ...e, id: nid, hp: Math.round(e.hp * 1.25) }; return [nid, ...l.slice(1)]; }, boss: 'boss-' },
   'collector': { lvl: 16, enc: 'v4-boss-collector', en: (s) => scale(E('v4-boss-collector'), s), boss: 'boss-' },
