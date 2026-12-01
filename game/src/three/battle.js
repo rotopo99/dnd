@@ -51,6 +51,11 @@ export function geoFromMB(mb, skin = false) {
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('glow', new THREE.BufferAttribute(glow, 1));
+  if (!skin) { // ground tops of the chunks (gfx/scene3d.js buildChunk mb.gnd ranges): biome ground material
+    const gnd = new Float32Array(n);
+    if (mb.gnd) for (let r = 0; r < mb.gnd.length; r += 2) gnd.fill(1, mb.gnd[r], mb.gnd[r + 1]);
+    g.setAttribute('gnd', new THREE.BufferAttribute(gnd, 1));
+  }
   g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(mb.i, 1) : new THREE.Uint16BufferAttribute(mb.i, 1));
   if (skin && mb.b) {
     // toon port (three/units.js): ramps in sRGB (base ramp -> colour without AO), ao + glow, uv + material kind
@@ -85,6 +90,72 @@ float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + 1.0), f.x), f.y); }
 float wnoise(vec3 w, vec2 s) { return vn(w.xz * s.x + w.y * 0.7) * 0.6 + vn(w.xz * s.y + vec2(w.y * 1.3, 0.0)) * 0.4; }`;
+// biome ground material (locations 3D pass 2): procedural, no textures. groundPat(p) -> x brightness, y tint A amount,
+// z tint B amount, w roughness delta; em — emissive lines (cyber grid). Modes: GFX.three.ground
+const GROUND_GLSL = `
+uniform int uGnd;
+uniform vec3 uGndA;
+uniform vec3 uGndB;
+uniform vec4 uGndK;
+varying float vGnd;
+float edge01(vec2 f, float w) { return 1.0 - smoothstep(0.0, w, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y))); }
+float vorEdge(vec2 p) {
+  vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), o = vec2(h21(i + g), h21(i + g + 17.31));
+    float d = length(g + o - f);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return d2 - d1;
+}
+vec4 groundPat(vec2 p, out float em) {
+  em = 0.0; // noises per mode (only what the biome needs: fragment cost of the hub stays flat)
+  if (uGnd == 1) { // asphalt: aggregate, dark patches, worn light lanes
+    float n2 = vn(p * 1.9), gr = vn(p * 11.0);
+    float pch = smoothstep(0.6, 0.68, vn(p * 0.42 + 3.1)), worn = smoothstep(0.55, 0.8, vn(vec2(p.x * 0.15, p.y * 1.1)));
+    return vec4(0.9 + 0.22 * gr - 0.08 * n2, worn * 0.5, pch * 0.8, -0.12 * pch);
+  }
+  if (uGnd == 2) { // steel plates: per-plate tone, brushed streaks, seams
+    float t = h21(floor(p)), br = vn(vec2(p.x * 26.0, p.y * 1.3));
+    return vec4(0.9 + 0.16 * t + 0.08 * br - 0.3 * edge01(fract(p), 0.035), 0.0, 0.0, -0.28);
+  }
+  if (uGnd == 3) { // concrete: 2 m slabs, joints, pores, damp stains
+    vec2 q = p * 0.5; float gr = vn(p * 11.0), t = h21(floor(q)), st = smoothstep(0.55, 0.82, vn(p * 0.6 + 7.0));
+    return vec4(0.93 + 0.12 * t + 0.12 * (gr - 0.5) - 0.32 * edge01(fract(q), 0.02), 0.0, st * 0.6, 0.06 * st);
+  }
+  if (uGnd == 4) { // wasteland: sand ripples, cracked clay patches
+    float n1 = vn(p * 0.35 + 2.7), n2 = vn(p * 1.9), gr = vn(p * 11.0);
+    float clay = smoothstep(0.42, 0.62, n1), cr = clay > 0.0 ? (1.0 - smoothstep(0.03, 0.09, vorEdge(p * 1.5))) * clay : 0.0;
+    float rip = sin(p.x * 4.2 + p.y * 1.6 + n2 * 5.0) * 0.5 + 0.5;
+    return vec4(1.0 + (rip - 0.5) * 0.14 * (1.0 - clay) + (gr - 0.5) * 0.1 - cr * 0.5, (1.0 - clay) * 0.7, clay * 0.6, 0.0);
+  }
+  if (uGnd == 5) { // forest floor: grass mottling, moss patches
+    float n2 = vn(p * 1.9);
+    float moss = smoothstep(0.45, 0.72, vn(p * 0.5 + 11.0)), bl = vn(vec2(p.x * 14.0, p.y * 5.0) + vec2(0.0, p.x * 3.0));
+    return vec4(0.86 + 0.28 * bl - 0.1 * n2, (1.0 - moss) * (0.3 + 0.5 * bl), moss * 0.85, -0.06 * moss);
+  }
+  if (uGnd == 6) { // swamp mud: dark wet glossy patches
+    float n2 = vn(p * 1.9), gr = vn(p * 11.0);
+    float wet = smoothstep(0.48, 0.7, vn(p * 0.7 + 5.0));
+    return vec4(0.92 + 0.14 * n2 + 0.08 * (gr - 0.5) - 0.3 * wet, (1.0 - wet) * 0.4, wet * 0.8, -0.6 * wet);
+  }
+  if (uGnd == 7) { // snow: soft drifts, glints
+    float n1 = vn(p * 0.35 + 2.7), n2 = vn(p * 1.9);
+    float sp = smoothstep(0.9, 0.97, vn(p * 9.0 + 4.0)) * smoothstep(0.5, 0.7, n2);
+    return vec4(0.95 + 0.1 * n1 + 0.35 * sp, n1 * 0.5, 0.0, -0.25 * sp);
+  }
+  if (uGnd == 8) { // planks along x: per-board tone, grain, gaps
+    float row = floor(p.y * 3.0), t = h21(vec2(row, floor(p.x * 0.5 + h21(vec2(row, 1.0)) * 2.0)));
+    float gap = 1.0 - smoothstep(0.0, 0.05, min(fract(p.y * 3.0), 1.0 - fract(p.y * 3.0)));
+    return vec4(0.88 + 0.2 * t + 0.1 * vn(vec2(p.x * 2.0, p.y * 30.0)) - 0.45 * gap, 0.0, 0.0, 0.0);
+  }
+  if (uGnd == 9) { // cyber grid: glowing 1 m lines, faint 0.25 m sub-grid, flickering cells
+    float l = edge01(fract(p), 0.04), l2 = edge01(fract(p * 4.0), 0.06), c = step(0.93, h21(floor(p) + 3.0));
+    em = l * 0.9 + l2 * 0.12 + c * 0.08;
+    return vec4(0.85 + 0.2 * h21(floor(p * 2.0)), 0.0, c, -0.3);
+  }
+  return vec4(1.0, 0.0, 0.0, 0.0);
+}`;
 const CUT_GLSL = `
 uniform vec4 uCutP[2];
 uniform int uNumCut;
@@ -135,14 +206,24 @@ function worldMaterial(U) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;\nvarying vec3 vWP;')
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvGlow = glow;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float glow;\nattribute float gnd;\nvarying float vGlow;\nvarying float vGnd;\nvarying vec3 vWP;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvGlow = glow;\nvGnd = gnd;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vGlow;\nvarying vec3 vWP;\nuniform float uNoise;\nuniform vec2 uNS;\nuniform float uGlow;\n${ATMO_PARS}\n${NOISE_GLSL}\n${CUT_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying float vGlow;\nvarying vec3 vWP;\nuniform float uNoise;\nuniform vec2 uNS;\nuniform float uGlow;\n${ATMO_PARS}\n${NOISE_GLSL}\n${GROUND_GLSL}\n${CUT_GLSL}`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncutTest(vWP);')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat nz = wnoise(vWP, uNS);\ndiffuseColor.rgb *= 1.0 + (nz - 0.5) * uNoise;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (nz - 0.5) * 0.2, 0.35, 1.0);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * uGlow;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float nz = wnoise(vWP, uNS);
+diffuseColor.rgb *= 1.0 + (nz - 0.5) * uNoise;
+float gEm = 0.0, gR = 0.0;
+if (uGnd > 0 && vGnd > 0.5) {
+  vec4 gp = groundPat(vWP.xz, gEm);
+  vec3 gc = diffuseColor.rgb * mix(1.0, gp.x, uGndK.x);
+  gc *= mix(vec3(1.0), uGndA, gp.y * uGndK.y);
+  gc *= mix(vec3(1.0), uGndB, gp.z * uGndK.y);
+  diffuseColor.rgb = gc; gR = gp.w * uGndK.z;
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (nz - 0.5) * 0.2 + gR, 0.2, 1.0);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * uGlow + uGndA * gEm * uGndK.w;')
       .replace('#include <opaque_fragment>', `${ATMO_GLSL}\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'dnd-world';
@@ -195,6 +276,7 @@ function createState(E, V) {
     uCutH: { value: 6 }, uFloorT: { value: null }, uFloorN: { value: new THREE.Vector2(1, 1) },
     uNightW: { value: new THREE.Vector4() }, uLightColW: { value: new THREE.Vector4() }, uLightsW: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uNumLightsW: { value: 0 },
     uHFogW: { value: new THREE.Vector4() }, uHFogCW: { value: new THREE.Vector4() },
+    uGnd: { value: 0 }, uGndA: { value: new THREE.Vector3(1, 1, 1) }, uGndB: { value: new THREE.Vector3(1, 1, 1) }, uGndK: { value: new THREE.Vector4(1, 1, 1, 0) },
     uNoise: { value: GFX.three.world.noise }, uNS: { value: new THREE.Vector2(...GFX.three.world.noiseScale) }, uGlow: { value: GFX.three.world.glow },
   };
   const world = worldMaterial(U);
@@ -264,6 +346,9 @@ function syncWorld(E, V, T) {
     T.backdrop = { all, groups };
     T.backKey = bk;
   }
+  // biome ground material (GFX.three.ground: mode, tint A / B multipliers, strengths [pattern, tint, roughness, glow])
+  const gm = GFX.three.ground[Wd.biome] || GFX.three.ground.default;
+  T.U.uGnd.value = gm.mode; T.U.uGndA.value.set(...gm.a); T.U.uGndB.value.set(...gm.b); T.U.uGndK.value.set(...gm.k);
   // floor heights for the cut-away test
   T.U.uFloorT.value?.dispose();
   const ft = new THREE.DataTexture(new Float32Array(Wd.floor), Wd.w, Wd.h, THREE.RedFormat, THREE.FloatType);

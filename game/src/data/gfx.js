@@ -140,6 +140,9 @@ export const GFX = {
     backdrop: { ring: 24, bands: 9, n: 96 },
     light: { max: 8, rWarm: 2.7, rCold: 2.0, aDay: 0.2, aNight: 0.38, flick: 0.1, warm: 'a', cold: 'h', hot: 'b', props: ['lamp', 'campfire', 'server', 'hologram-pillar', 'data-pylon', 'glitch-cube', 'kiosk'] },
     ambientMax: 56,
+    // locations 3D pass 2 (gfx/env3d.js applyRelief): ground relief — noise amplitude (m, signed) by biome, corner
+    // frequency, fade (corners) towards walls / props / hard steps; biomes whose one-level elev steps become earth banks
+    relief: { amp: { wasteland: 0.5, snow: 0.4, swamp: 0.18, 'mutant-forest': 0.42, 'ruins-city': 0.06 }, freq: 0.12, fade: 3, slopes: ['wasteland', 'snow', 'swamp', 'mutant-forest'] },
     hfog: { swamp: [1.9, 0.7], 'mutant-forest': [1.6, 0.6], port: [1.7, 0.6], cyberspace: [1.4, 0.5], snow: [1.3, 0.5] },
   },
   // contact shadows: soft dark blobs under units (radius m, alpha) and obstacles / props (only without «Снизить эффекты»)
@@ -158,6 +161,20 @@ export const GFX = {
     key: 3.0, fill: 0.75, hemi: { sky: '5', ground: '3', k: 1.8 }, keyColor: '5',
     shadow: { high: 2048, low: 1024, bias: -0.0006, normalBias: 0.025, radius: 3 },
     world: { rough: 0.86, noise: 0.16, noiseScale: [2.3, 9.0], ao: 0.55, glow: 2.6, cutPad: 0.01 },
+    // locations 3D pass 2: biome ground material of the floor tops (three/battle.js groundPat): mode, tint A / B
+    // (linear colour multipliers), k = [pattern, tint, roughness, glow] strengths. No textures — procedural.
+    ground: {
+      default: { mode: 0, a: [1, 1, 1], b: [1, 1, 1], k: [0, 0, 0, 0] },
+      'ruins-city': { mode: 1, a: [1.18, 1.16, 1.12], b: [0.62, 0.62, 0.68], k: [1, 1, 1, 0] }, // asphalt
+      'bunker-interior': { mode: 2, a: [1, 1, 1], b: [1, 1, 1], k: [1, 0, 1, 0] }, // steel plates
+      factory: { mode: 3, a: [1, 1, 1], b: [0.78, 0.74, 0.66], k: [1, 1, 1, 0] }, // concrete + oil / damp stains
+      wasteland: { mode: 4, a: [1.14, 1.06, 0.84], b: [1.08, 0.86, 0.72], k: [1, 1, 1, 0] }, // sand / cracked clay
+      'mutant-forest': { mode: 5, a: [1.12, 1.16, 0.8], b: [0.62, 0.92, 0.6], k: [1, 1, 1, 0] }, // grass / moss
+      swamp: { mode: 6, a: [1.06, 1.02, 0.86], b: [0.5, 0.52, 0.46], k: [1, 1, 1, 0] }, // mud, wet patches
+      snow: { mode: 7, a: [0.94, 0.98, 1.06], b: [1, 1, 1], k: [1, 1, 1, 0] },
+      port: { mode: 8, a: [1, 1, 1], b: [1, 1, 1], k: [1, 0, 0, 0] }, // planks
+      cyberspace: { mode: 9, a: [0.1, 0.75, 0.9], b: [1.4, 1.2, 1.6], k: [1, 1, 1, 1] }, // glowing grid
+    },
     unit: { steps: [0.42, 0.72, 1.0], glow: 2.2, flash: 1.6 },
     // GTAO on the orthographic camera (picked on ?hq=1: radius 0.6 gave ~1 % change, 1.5 m reads in wall / crate corners)
     ao: { radius: 1.5, distanceExponent: 1.0, thickness: 2.0, scale: 1.5, samples: 12, intensity: 1.0 },

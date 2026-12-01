@@ -31,7 +31,7 @@ import { unitTemplate } from './units3d.js';
 import { gpuAtlas, faceCol, FACE_COLS } from './faces.js';
 import { poseBones, animActive, aimOf, trackWalk } from './anim.js';
 import { buildFx, particleMesh, weatherFx, emitAmbient } from './fx3d.js';
-import { floorTone, floorExtras, scatterCell, groundDrops, wallBlock, buildBackdrop, lampsOf, lampGlow, ambientFx } from './env3d.js';
+import { floorTone, floorExtras, scatterCell, applyRelief, cellCorners, cornerH, drape, wallBlock, buildBackdrop, lampsOf, lampGlow, ambientFx } from './env3d.js';
 import { gfxMode, gfxPrefs, setGfxPref, markGfxBroken, gfxEngine } from './settings.js';
 import { qualityPreset } from './quality.js';
 import { createPost } from './post.js';
@@ -194,6 +194,7 @@ function worldOf(b) {
   const objs = b.map.objs3 || [];
   const Wd = { biome, kind, floor, obst, props, alive, edge, objs, wallH, under, w: g.w, h: g.h };
   Wd.town = !!b.map.town;
+  applyRelief(Wd); // Wd.base = stepped levels, Wd.floor = ground surface at the cell centre
   Wd.lamps = lampsOf(Wd, b);
   return Wd;
 }
@@ -234,7 +235,7 @@ function nearMask(cam) {
 const hash = (x, y) => { let h = Math.imul(x * 374761393 + y * 668265263, 1274126177); h ^= h >>> 13; return Math.imul(h, 1103515245) >>> 0; };
 
 function buildChunk(Wd, cx0, cy0) {
-  const { w, h, kind, floor, obst, biome } = Wd;
+  const { w, h, kind, obst, biome } = Wd, floor = Wd.base || Wd.floor; // meshes are built on the stepped levels, then draped
   const tones = biomeTones(biome), o = tones.o;
   const [ha, hb] = tileTones(biome, 'half'), [fa, fb] = tileTones(biome, 'full');
   const rHalf = ramp(ha), rHalfTop = ramp(hb), rFull = ramp(fa), rFullTop = ramp(fb);
@@ -254,21 +255,28 @@ function buildChunk(Wd, cx0, cy0) {
       return Math.min(1, (a + c + (a && c ? 1 : d)) / 3);
     });
     const fr = k === 'water' ? rWater : k === 'deep' ? rDeep : k === 'deck' ? ramp('8') : k === 'exit' ? ramp('6') : floorTone(Wd, x, y, f);
-    const gd = groundDrops(Wd), gW = w + 1, d0 = gd[y * gW + x], d1 = gd[(y + 1) * gW + x], d2 = gd[(y + 1) * gW + x + 1], d3 = gd[y * gW + x + 1];
-    if (d0 || d1 || d2 || d3) { // rolling ground: two triangles over the dropped corners
-      const P = [[x, f + d0, y], [x, f + d1, y + 1], [x + 1, f + d2, y + 1], [x + 1, f + d3, y]], ins = [x + 0.5, f - 1, y + 0.5];
-      if ((hv >>> 7) & 1) { mb.tri(P[0], P[1], P[2], fr, { ao: [ao[0], ao[1], ao[2]], inside: ins }); mb.tri(P[0], P[2], P[3], fr, { ao: [ao[0], ao[2], ao[3]], inside: ins }); }
+    const C4 = cellCorners(Wd, x, y), g0 = mb.n;
+    if (C4[0] !== f || C4[1] !== f || C4[2] !== f || C4[3] !== f) { // relief: two triangles over the corner heights
+      const P = [[x, C4[0], y], [x, C4[1], y + 1], [x + 1, C4[2], y + 1], [x + 1, C4[3], y]], ins = [x + 0.5, f - 2, y + 0.5];
+      if (!Wd.relief.diag[i]) { mb.tri(P[0], P[1], P[2], fr, { ao: [ao[0], ao[1], ao[2]], inside: ins }); mb.tri(P[0], P[2], P[3], fr, { ao: [ao[0], ao[2], ao[3]], inside: ins }); }
       else { mb.tri(P[0], P[1], P[3], fr, { ao: [ao[0], ao[1], ao[3]], inside: ins }); mb.tri(P[1], P[2], P[3], fr, { ao: [ao[1], ao[2], ao[3]], inside: ins }); }
     } else mb.quad([x, f, y], [x, f, y + 1], [x + 1, f, y + 1], [x + 1, f, y], fr, { ao, inside: [x + 0.5, f - 1, y + 0.5] });
+    if (k !== 'water' && k !== 'deep') (mb.gnd ||= []).push(g0, mb.n); // ground material (three/battle.js)
+    const d0 = mb.n;
     floorExtras(mb, Wd, x, y);
     scatterCell(mb, Wd, x, y);
-    // side faces down to lower neighbours (and the map border)
+    drape(mb, Wd, x, y, d0);
+    // side faces down to lower neighbours (and the map border): neighbour's surface -> own surface along the shared edge
     const sides = [[0, 1, [x, y + 1], [x + 1, y + 1]], [0, -1, [x + 1, y], [x, y]], [1, 0, [x + 1, y + 1], [x + 1, y]], [-1, 0, [x, y], [x, y + 1]]];
     for (const [dx, dz, a, c] of sides) {
-      const nt = top(x + dx, y + dz);
-      if (nt >= f - 1e-3) continue;
-      mb.quad([a[0], nt, a[1]], [c[0], nt, c[1]], [c[0], f, c[1]], [a[0], f, a[1]], k === 'water' || k === 'deep' ? rWater : nt >= 0 ? rSide : rBorder, { inside: [x + 0.5, f - 0.5, y + 0.5], ao: [0.6, 0.6, 0, 0] });
+      const ta = cornerH(Wd, x, y, a[0], a[1]), tc = cornerH(Wd, x, y, c[0], c[1]);
+      const na = Math.min(ta, cornerH(Wd, x + dx, y + dz, a[0], a[1])), nc = Math.min(tc, cornerH(Wd, x + dx, y + dz, c[0], c[1]));
+      if (na >= ta - 1e-3 && nc >= tc - 1e-3) continue;
+      const nt = Math.min(na, nc);
+      const P = [[a[0], na, a[1]], [c[0], nc, c[1]], [c[0], tc, c[1]], [a[0], ta, a[1]]], A4 = [0.6, 0.6, 0, 0], keep = [0, 1, 2, 3].filter((j) => j !== (tc - nc < 1e-3 ? 2 : ta - na < 1e-3 ? 3 : -1)); // one end flush: a triangle
+      mb._poly(keep.map((j) => P[j]), k === 'water' || k === 'deep' ? rWater : nt >= 0 ? rSide : rBorder, { inside: [x + 0.5 - dx, (nt + Math.max(ta, tc)) / 2, y + 0.5 - dz], ao: keep.map((j) => A4[j]) });
     }
+    const s0 = mb.n;
     const X0 = x, X1 = x + 1, Z0 = y, Z1 = y + 1;
     switch (k) {
       case 'wall': if (!Wd.edge[i]) wallMesh(mb, Wd, x, y, false); break; // border walls: buildEdges
@@ -303,6 +311,7 @@ function buildChunk(Wd, cx0, cy0) {
         break;
       default:
     }
+    drape(mb, Wd, x, y, s0); // grass / rubble on the relief
   }
   // props whose footprint origin is in this chunk
   for (const p of Wd.props) {

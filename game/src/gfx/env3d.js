@@ -8,6 +8,7 @@
 //   scatterCell(mb, Wd, x, y)          2–4 tiny details (no collision), denser at edges
 //   wallBlock(mb, Wd, x, y, low, wa, wb)  modular wall segment of the biome
 //   buildBackdrop(Wd, bg)              -> { ground: MeshBuilder, groups: [{mask, mb}] } sky-less horizon beyond the map
+//   applyRelief(Wd) / cornerH / cellCorners / surfAt / drape  ground surface: elev banks + relief noise (Wd.base, Wd.floor)
 //   lampsOf(b, Wd) / lampGlow(...)     light sources + soft glow pools; ambientFx(...) — dust / ash / spores / sparks
 import { GFX } from '../data/gfx.js';
 import { glbModel } from './glbprops.js';
@@ -64,7 +65,7 @@ const cellTop = (Wd, x, y) => {
   if (k === 'deep') return C.wk[0];
   if (k === 'deck') return ramp('8')[2];
   if (k === 'exit') return ramp('6')[2];
-  return (Wd.floor[i] >= 0.99 ? C.hi : C.tops)[toneIdx(x, y)];
+  return ((Wd.base || Wd.floor)[i] >= 0.99 ? C.hi : C.tops)[toneIdx(x, y)];
 };
 
 // ---------------------------------------------------------------- floor extras
@@ -144,7 +145,7 @@ function decal(mb, C, kind, x, y, f, h) {
 
 /** Soft edges, bevel lines on drops, shoreline foam, floor seams, decals — one cell. */
 export function floorExtras(mb, Wd, x, y) {
-  const { w, h, kind, floor, obst } = Wd, C = envCtx(Wd), i = y * w + x, k = kind[i], f = floor[i];
+  const { w, h, kind, obst } = Wd, floor = Wd.base || Wd.floor, C = envCtx(Wd), i = y * w + x, k = kind[i], f = floor[i];
   const wet = k === 'water' || k === 'deep';
   const own = cellTop(Wd, x, y), hv = (Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 0);
   if (k === 'wall' || k === 'fence' || (obst[i] > 0.3 && k !== 'floor' && k !== 'deck')) return;
@@ -152,7 +153,8 @@ export function floorExtras(mb, Wd, x, y) {
     const nx = x + dx, ny = y + dz;
     if (nx < 0 || ny < 0 || nx >= w || ny >= h) { if (!wet && f > -0.1) strip(mb, x, y, f, dx, dz, 0.06, lerp3(own, C.white, 0.38), 0.004); continue; }
     const ni = ny * w + nx, nk = kind[ni], nf = floor[ni];
-    if (nf < f - 0.04) { if (!wet) strip(mb, x, y, f, dx, dz, 0.06, lerp3(own, C.white, 0.4), 0.004); continue; } // bevel: light line on the upper edge of a drop
+    const bank = Wd.relief?.soft[i] && Wd.relief.soft[ni] && f - nf <= G.elev + 1e-3 && E.relief.slopes.includes(Wd.biome); // earth bank: no edge line
+    if (nf < f - 0.04) { if (!wet && !bank) strip(mb, x, y, f, dx, dz, 0.06, lerp3(own, C.white, 0.4), 0.004); continue; } // bevel: light line on the upper edge of a drop
     if (nf > f + 0.04 || Math.abs(nf - f) > 0.04) continue;
     const nwet = nk === 'water' || nk === 'deep';
     if (wet) { if (!nwet) strip(mb, x, y, f, dx, dz, 0.07, lerp3(own, C.white, 0.5), 0.003); continue; } // foam at the shore
@@ -248,7 +250,7 @@ export function scatterCell(mb, Wd, x, y) {
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && OBSTACLE(Wd, x + dx, y + dy)) edge++;
   const n = Math.min(S.max, S.base + (rnd(x, y, 11) * (S.rand + 1) | 0) + (edge ? Math.min(S.edge, 1 + (edge > 2 ? 1 : 0)) : 0));
   let tot = 0; for (const [, wgt] of tab) tot += wgt;
-  const f = Wd.floor[i];
+  const f = (Wd.base || Wd.floor)[i];
   for (let j = 0; j < n; j++) {
     const h = Math.imul(x * 73856093 ^ y * 19349663 ^ j * 83492791, 1274126177) >>> 0;
     // edge cells put the litter against the wall side
@@ -295,31 +297,90 @@ const HVAR = [1, 0.9, 1.12, 1.0, 1.22, 0.95];
 const WSTYLE = { brick: { rag: 0.34, plinth: true, pipe: 0.2 }, slab: { rag: 0.12, plinth: true, pipe: 0.3 }, corrug: { rag: 0.14, plinth: true, pipe: 0.25 }, rock: { rag: 0.4, plinth: false, pipe: 0 }, data: { rag: 0, plinth: true, pipe: 0 } };
 const wstyleOf = (biome, tones) => (tones.wall === 'trees' ? null : WSTYLE[tones.wall] || WSTYLE.rock);
 
-// ---------------------------------------------------------------- gentle relief of open ground
-const ROLL = { wasteland: 0.1, snow: 0.09, swamp: 0.07, 'mutant-forest': 0.09, 'ruins-city': 0.05 }; // max drop of a cell corner, m
+// ---------------------------------------------------------------- ground relief (real heights)
 /**
- * Corner heights of the floor (Float32Array (w+1) x (h+1), <= 0): rolling ground of the open biomes. Only corners whose four
- * cells are plain floor / grass / rubble of one level without props or objects drop, so walls, props and level steps stay
- * flat and sealed; cell centres keep the nominal height (units stand on it).
+ * Ground surface of the world (locations 3D pass 2): corner heights over the cell grid. A corner shared only by open
+ * ground cells (floor / field / rubble without props or objects) is "soft": its height is the mean of the levels around it
+ * (natural biomes GFX.env.relief.slopes — a one-level `elev` step becomes an earth bank, cliffs > 1 level stay walls)
+ * plus low-frequency relief noise (amp by biome, faded towards walls, props and hard steps). Hard corners keep each cell's
+ * own level. Sets Wd.base (stepped levels: water, elev — the chunk meshes, side faces) and turns Wd.floor into the surface
+ * height at the cell centre (units, props, picking, lights stand on it); the rules grid is never touched.
  */
-export function groundDrops(Wd) {
-  if (Wd.gdrop) return Wd.gdrop;
-  const amp = ROLL[Wd.biome] || 0, W = Wd.w + 1, d = new Float32Array(W * (Wd.h + 1));
-  if (amp) {
-    const busy = new Set();
-    for (const p of Wd.props) for (let i = 0; i < (p.w || 1); i++) for (let j = 0; j < (p.h || 1); j++) busy.add((p.y + j) * Wd.w + p.x + i);
-    for (const o of Wd.objs) busy.add(o.y * Wd.w + o.x);
-    const ok = (x, y) => { if (x < 0 || y < 0 || x >= Wd.w || y >= Wd.h) return false; const i = y * Wd.w + x, k = Wd.kind[i]; return (k === 'floor' || k === 'field' || k === 'rubble') && !busy.has(i); };
-    for (let cy = 0; cy <= Wd.h; cy++) for (let cx = 0; cx <= Wd.w; cx++) {
-      if (!ok(cx - 1, cy - 1) || !ok(cx, cy - 1) || !ok(cx - 1, cy) || !ok(cx, cy)) continue;
-      const f = Wd.floor[cy * Wd.w + cx];
-      if (Wd.floor[(cy - 1) * Wd.w + cx] !== f || Wd.floor[cy * Wd.w + cx - 1] !== f || Wd.floor[(cy - 1) * Wd.w + cx - 1] !== f) continue;
-      const n = 0.5 + 0.25 * Math.sin(cx * 0.62 + Math.sin(cy * 0.37) * 1.7) + 0.25 * Math.sin(cy * 0.53 + cx * 0.23 + 1.1);
-      d[cy * W + cx] = -amp * n * n;
+export function applyRelief(Wd) {
+  const { w, h, kind } = Wd, R = E.relief, W1 = w + 1;
+  const base = (Wd.base = new Float32Array(Wd.floor));
+  const soft = new Uint8Array(w * h), hc = new Float32Array(W1 * (h + 1)).fill(NaN), diag = new Uint8Array(w * h);
+  const amp = R.amp[Wd.biome] || 0, slopes = R.slopes.includes(Wd.biome);
+  Wd.relief = { soft, hc, diag };
+  const busy = new Set();
+  for (const p of Wd.props) for (let i = 0; i < (p.w || 1); i++) for (let j = 0; j < (p.h || 1); j++) busy.add((p.y + j) * w + p.x + i);
+  for (const o of Wd.objs) busy.add(o.y * w + o.x);
+  for (let i = 0; i < w * h; i++) { const k = kind[i]; soft[i] = (k === 'floor' || k === 'field' || k === 'rubble') && !busy.has(i) && !(Wd.under?.has(i)) ? 1 : 0; }
+  if (!amp && !slopes) return Wd;
+  const cells = (cx, cy) => [(cy - 1) * w + cx - 1, (cy - 1) * w + cx, cy * w + cx - 1, cy * w + cx];
+  const flat = new Uint8Array(W1 * (h + 1)); // soft corner with one level around: carries the noise
+  for (let cy = 1; cy < h; cy++) for (let cx = 1; cx < w; cx++) {
+    const cs = cells(cx, cy);
+    if (!cs.every((i) => soft[i])) continue;
+    let lo = Infinity, hi = -Infinity, sum = 0;
+    for (const i of cs) { lo = Math.min(lo, base[i]); hi = Math.max(hi, base[i]); sum += base[i]; }
+    if (hi - lo > 1e-3 && (!slopes || hi - lo > G.elev + 1e-3)) continue;
+    hc[cy * W1 + cx] = sum / 4;
+    flat[cy * W1 + cx] = hi - lo < 1e-3 ? 1 : 0;
+  }
+  if (amp) { // noise faded by the corner distance (Chebyshev) to the nearest corner without it
+    const dist = new Float32Array(W1 * (h + 1)).fill(R.fade);
+    const q = [];
+    for (let c = 0; c < dist.length; c++) if (!flat[c]) { dist[c] = 0; q.push(c); }
+    for (let k = 0; k < q.length; k++) {
+      const c = q[k], cx = c % W1, cy = (c / W1) | 0, d = dist[c] + 1;
+      if (d >= R.fade) continue;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx > w || ny > h) continue;
+        const n = ny * W1 + nx;
+        if (dist[n] > d) { dist[n] = d; q.push(n); }
+      }
+    }
+    for (let c = 0; c < dist.length; c++) {
+      if (!flat[c]) continue;
+      const cx = c % W1, cy = (c / W1) | 0, f = R.freq;
+      const n = 0.65 * vnoise(cx * f, cy * f, 41) + 0.35 * vnoise(cx * f * 2.3, cy * f * 2.3, 43);
+      hc[c] += amp * (n * 2 - 1) * smooth(Math.min(1, dist[c] / R.fade));
     }
   }
-  Wd.gdrop = d;
-  return d;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (!soft[i]) continue;
+    const c = cellCorners(Wd, x, y);
+    diag[i] = Math.abs(c[0] - c[2]) <= Math.abs(c[1] - c[3]) ? 0 : 1; // split along the flatter diagonal
+    Wd.floor[i] = diag[i] ? (c[1] + c[3]) / 2 : (c[0] + c[2]) / 2;
+  }
+  return Wd;
+}
+/** Surface height of cell (x, y) at its grid corner (X, Z) (G.base outside the map). */
+export function cornerH(Wd, x, y, X, Z) {
+  if (x < 0 || y < 0 || x >= Wd.w || y >= Wd.h) return G.base;
+  const i = y * Wd.w + x, b = Wd.base ? Wd.base[i] : Wd.floor[i], R = Wd.relief;
+  if (!R || !R.soft[i]) return b;
+  const v = R.hc[Z * (Wd.w + 1) + X];
+  return Number.isNaN(v) ? b : v;
+}
+/** Corner heights of a cell: [(x, y), (x, y + 1), (x + 1, y + 1), (x + 1, y)] (the floor quad order of gfx/scene3d.js). */
+export const cellCorners = (Wd, x, y) => [cornerH(Wd, x, y, x, y), cornerH(Wd, x, y, x, y + 1), cornerH(Wd, x, y, x + 1, y + 1), cornerH(Wd, x, y, x + 1, y)];
+/** Height of the cell's two floor triangles at the point (px, pz) inside it (diag 0: split 0-2, 1: split 1-3). */
+export function surfAt(c, diag, x, y, px, pz) {
+  const u = Math.max(0, Math.min(1, px - x)), v = Math.max(0, Math.min(1, pz - y));
+  if (!diag) return v >= u ? c[0] + (c[2] - c[1]) * u + (c[1] - c[0]) * v : c[0] + (c[3] - c[0]) * u + (c[2] - c[3]) * v;
+  return u + v <= 1 ? c[0] + (c[3] - c[0]) * u + (c[1] - c[0]) * v : c[2] + (c[1] - c[2]) * (1 - u) + (c[3] - c[2]) * (1 - v);
+}
+/** Lays the vertices [from, mb.n) of cell (x, y) — built on the flat base level — onto the relief surface. */
+export function drape(mb, Wd, x, y, from) {
+  const i = y * Wd.w + x, R = Wd.relief;
+  if (!R || !R.soft[i] || from >= mb.n) return;
+  const c = cellCorners(Wd, x, y), b = Wd.base[i];
+  if (c[0] === b && c[1] === b && c[2] === b && c[3] === b) return;
+  for (let k = from; k < mb.n; k++) { const o = k * VERT; mb.v[o + 1] += surfAt(c, R.diag[i], x, y, mb.v[o], mb.v[o + 2]) - b; }
 }
 
 /** Gabled roof along a straight run of corrugated walls (shacks), flat parapet + rooftop kit on slabs / data walls. */
