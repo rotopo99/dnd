@@ -8,6 +8,8 @@ export const CS_ENTRY = {
   death:   { name: 'Смерть героя',  mode: 'escape', marks: true,  zonesFrom: 'cs-gate', hint: 'Эпизод побега: 3 узла из зон, 2 из 3.' },
   dive:    { name: 'Нырок через терминал', mode: 'dive', marks: false, needsTerminal: 'ours', days: 1, hint: 'Добровольно, тело охраняет партия. Провал — не Отметина, а выброс (−МРЛ).' },
   implant: { name: 'Нейропорт', mode: 'dive', marks: false, needsItem: 'cs-neuroport', days: 1, noTerminalZones: ['cs-gate', 'cs-archive', 'cs-market'], hint: 'Имплант: нырять с любого узла, но только в «ближние» зоны; хакинг реального мира недоступен.' },
+  // quests-cyber-lead.js: боковой порт разлома (флаг cs-side-port) — нырок без ворот культа и без 'ours' терминала
+  port:    { name: 'Боковой порт', mode: 'dive', marks: false, needsFlag: 'cs-side-port', loc: 'kiberspeys', days: 1, hint: 'Порт Шнура у разлома: как нырок через терминал, но терминал остаётся у культа.' },
   spirit:  { name: 'Дух', mode: 'free', hint: 'Герой — дух Киберспейса (тело уничтожено): вход свободен и бесплатен, без таймера.' },
 };
 

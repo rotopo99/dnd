@@ -319,7 +319,7 @@ const EXTRA = [
     quests: ['mq-exodus', 'mq-agro-fire', 'sq-terminals', 'sq-aynura'],
     desc: 'Летающая платформа, зависшая над утёсом. Палубы беженцев и медпункт Парацетамола.' },
   { id: 'harmony-reactor', name: 'Реактор Гармонии', region: 'harmony', kind: 'terminal', ...at(783, 364), parent: 'alpha-harmony',
-    art: '03_локации/Реактор_Гармонии.jpg', services: ['terminal', 'revive'], terminal: { id: 'term-harmony', state: 'ours' },
+    art: '03_локации/Реактор_Гармонии.jpg', services: ['terminal', 'revive'], terminal: { id: 'term-harmony', state: 'ours' }, quests: ['cs-lead'], // cs-lead: сигнал на терминале
     caches: [{ id: 'reactor-code', check: { skill: 'hacking', dc: 13 }, loot: [{ item: 'servo-parts', n: 1 }] },
       { id: 'reactor-proxy', check: { skill: 'proxy', dc: 13 }, loot: [{ item: 'rare-parts', n: 1 }, { credits: 30 }] }],
     desc: 'Перепрошитый Серой терминал — точка возвращения души.' },

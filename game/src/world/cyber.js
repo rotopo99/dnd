@@ -82,7 +82,9 @@ export function clearZone(save, zid, data) {
 }
 
 // ---------------------------------------------------------------- entries
-/** Can the hero dive now? entry: 'dive' | 'implant' | 'spirit' → { ok, why }. */
+/** Side port of the rift (quest cs-lead, CS_ENTRY.port): its flag is set and the party stands on its node. */
+export const portOpen = (save) => !!save.flags?.[CS_ENTRY.port.needsFlag] && save.location === CS_ENTRY.port.loc;
+/** Can the hero dive now? entry: 'dive' | 'port' | 'implant' | 'spirit' → { ok, why }. */
 export function diveStatus(save, entry) {
   const loc = LOCATIONS[save.location];
   const c = csState(save);
@@ -90,6 +92,7 @@ export function diveStatus(save, entry) {
   if (entry === 'spirit') return isSpirit(save) ? { ok: true, why: null } : { ok: false, why: t('cyb.why.notSpirit') };
   if (entry === 'implant' && !hasItem(save, CS_ENTRY.implant.needsItem)) return { ok: false, why: tf('cyb.why.item', { item: CS_ITEMS['cs-neuroport'].name }) };
   if (entry === 'dive' && !(loc?.terminal && save.terminals?.[loc.terminal.id] === CS_ENTRY.dive.needsTerminal)) return { ok: false, why: t('cyb.why.terminal') };
+  if (entry === 'port' && !portOpen(save)) return { ok: false, why: t('cyb.why.port') };
   const ready = c.diveDay + CS_RULES.dive.cooldownDays;
   if (save.day < ready) return { ok: false, why: tf('cyb.why.cooldown', { n: ready - save.day }) };
   return { ok: true, why: null };
@@ -101,6 +104,7 @@ export function diveEntries(save) {
   if (isSpirit(save)) return [{ entry: 'spirit', ...diveStatus(save, 'spirit') }];
   const loc = LOCATIONS[save.location];
   if (loc?.terminal && save.terminals?.[loc.terminal.id] === 'ours') out.push({ entry: 'dive', ...diveStatus(save, 'dive') });
+  else if (portOpen(save)) out.push({ entry: 'port', ...diveStatus(save, 'port') });
   if (hasItem(save, CS_ENTRY.implant.needsItem)) out.push({ entry: 'implant', ...diveStatus(save, 'implant') });
   return out;
 }

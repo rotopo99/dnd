@@ -7236,6 +7236,55 @@ console.log('metric combat stage 4 (exact cones / lines, AI by geometry, bridge 
     assert.ok(W4.eveInterlude(s, 'mq4-eve', 'rest-3').some((l) => l.text === WAVE6_TEXT['w6.trial.bark']));
   });
 }
+// ---------------------------------------------------------------- second Cyberspace path (BACKLOG QA v48): cs-lead, hidden cable route, dive entry 'port'
+{
+  const st = await import('../game/src/world/state.js');
+  const QS = await import('../game/src/world/quests.js');
+  const CY = await import('../game/src/world/cyber.js');
+  const { QUESTS: QL, LOCATIONS: LL, ENCOUNTERS: EL } = await import('../game/src/world/data.js');
+  const { NPCS: NL } = await import('../game/src/data/npcs.js');
+  const { ROUTES: RL } = await import('../game/src/data/world/travel.js');
+  const { CS_ENTRY } = await import('../game/src/data/world/cyberspace.js');
+  const CL = await import('../game/src/data/world/quests-cyber-lead.js');
+  const { CYBER_LEAD_TEXT } = await import('../game/src/data/text/cyber-lead.js');
+  const { t: tl } = await import('../game/src/data/text/index.js');
+  const R = CL.CYBER_LEAD_RULES;
+  const mk = () => { const s = st.newSave({ name: 'T', race: 'human', cls: 'ranger', path: null, origin: 'pirates', alignment: 'good', anyStat: null, talents: [] }); s.flags['prologue-done'] = true; s.hero.level = R.level; return s; };
+  const cable = RL.find((r) => r.from === 'gidroponika' && r.to === R.node);
+  test('cyber lead: quest registered, giver / terminal / nodes / encounter exist, every next / onFail resolves', () => {
+    const q = QL['cs-lead'];
+    assert.ok(q && NL[q.giver] && LL[R.terminal].quests.includes('cs-lead') && LL[R.node] && EL[R.guards]);
+    for (const sg of q.stages) for (const o of [sg.goal, ...(sg.goal.options || [])]) {
+      for (const n of [o.next, o.goal?.onFail, o.onFail]) if (n) assert.ok(q.stages.some((x) => x.id === n), `${sg.id}: ${n}`);
+      if (o.goal?.location || o.location) assert.ok(LL[o.goal?.location || o.location]);
+    }
+  });
+  test('cyber lead text: every key resolves, dive entry strings in t()', () => {
+    assert.deepEqual([...CL.CSL_KEYS_USED].filter((k) => CYBER_LEAD_TEXT[k] == null), []);
+    for (const k of ['cyb.diveSub.port', 'cyb.enter.port', 'cyb.why.port']) assert.notEqual(tl(k), k);
+  });
+  test('cyber lead: the cable route is hidden until the signal; the side port dives on the rift only', () => {
+    const s = mk();
+    assert.ok(cable?.hidden && cable.reveal === R.routeFlag && CS_ENTRY.port.needsFlag === R.portFlag && CS_ENTRY.port.loc === R.node);
+    st.visit(s, 'gidroponika');
+    assert.ok(!s.discovered.includes(R.node) && !st.isKnownRoute(s, cable));
+    st.grant(s, { flags: [R.routeFlag], discover: [R.node] });
+    assert.ok(st.isKnownRoute(s, cable));
+    st.visit(s, R.node);
+    assert.ok(!CY.diveEntries(s).some((d) => d.entry === 'port'));
+    s.flags[R.portFlag] = true;
+    assert.ok(CY.diveEntries(s).some((d) => d.entry === 'port' && d.ok));
+    assert.equal(s.terminals['term-kiberspeys'], 'ritual');
+    st.visit(s, 'gidroponika');
+    assert.equal(CY.diveStatus(s, 'port').ok, false);
+  });
+  test('cyber lead: Сокральня still reveals the rift by its own route', () => {
+    const s = mk();
+    st.visit(s, 'sokralnya');
+    assert.ok(s.discovered.includes(R.node) && st.isKnownRoute(s, RL.find((r) => r.from === 'sokralnya' && r.to === R.node)));
+    assert.ok(QS.questsOffered(s, R.giver).some((q) => q.id === 'cs-lead'));
+  });
+}
 // ---------------------------------------------------------------- content-wave7.md: Бункер Лиса (5), Забытое войско (4), mech tier, lis-call summon, W7 eve rows, c15
 {
   const st = await import('../game/src/world/state.js');

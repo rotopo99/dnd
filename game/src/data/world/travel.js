@@ -90,7 +90,9 @@ const E = [
   ['ruins-m38', 'cleaner-checkpoint', 'trail'], ['sacred-forests-m21', 'battlefields-m11', 'trail'],
 
   // ---------- Культ
-  ['gidroponika', 'sokralnya', 'road', { km: 366 }], ['sokralnya', 'kiberspeys', 'trail'], ['sokralnya', 'vooruzhenie', 'trail'],
+  ['gidroponika', 'sokralnya', 'road', { km: 366 }], ['sokralnya', 'kiberspeys', 'trail'],
+  ['gidroponika', 'kiberspeys', 'trail', { hidden: true, reveal: 'cs-cable-path', name: 'Кабельная тропа' }], // cs-lead: в обход ворот Сокральни
+  ['sokralnya', 'vooruzhenie', 'trail'],
   ['sokralnya', 'shtabtsentr', 'road', { km: 363 }], ['sokralnya', 'putinlyandiya', 'road'],
 
   // ---------- АИ Партия (Путинляндия = Коррупция-Сити) и Военпром

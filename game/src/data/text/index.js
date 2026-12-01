@@ -21,6 +21,7 @@ import { WAVE4_TEXT } from './wave4-ui.js';
 import { WAVE5_TEXT } from './wave5.js';
 import { WAVE6_TEXT } from './wave6.js';
 import { WAVE7_TEXT } from './wave7.js';
+import { CYBER_LEAD_TEXT } from './cyber-lead.js';
 import { CINE_TEXT } from './cine.js';
 
 const ru = {
@@ -898,6 +899,7 @@ Object.assign(ru, WAVE1_TEXT); // content-wave1.md: radio, finds, secrets, delay
 Object.assign(ru, WAVE4_TEXT); // content-wave4.md: dossier, «Последняя ночь», the door
 Object.assign(ru, WAVE5_TEXT); // content-wave5.md: midgame quests (writer: w5.<quest>.<step>)
 Object.assign(ru, WAVE6_TEXT); // content-wave6.md: levels 4–6 / 13+ quests (writer: w6.<quest>.<step>)
+Object.assign(ru, CYBER_LEAD_TEXT); // second Cyberspace path: cs-lead «Шум в несущей», dive entry 'port'
 Object.assign(ru, WAVE7_TEXT); // content-wave7.md: Бункер Лиса / Забытое войско (writer: w7.<quest>.<step>)
 Object.assign(ru, WAVE3_TEXT); // content-wave3.md: Liza's door, rel toasts, Harmony supply
 
